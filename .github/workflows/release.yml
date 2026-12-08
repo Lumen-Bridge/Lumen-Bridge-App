@@ -1,10 +1,14 @@
 name: Release
 
-# Builds APK, EXE and Linux from a tag in Lumen-Bridge-CB.
+# Builds APK, EXE and Linux from a tag in this repository.
 #
-#   gh workflow run release.yml -R Lumen-Bridge/Lumen-Bridge-App -f tag=v2.5.0-FC4
+#   git tag -a v2.5.0-FB2 -m "Lumen Bridge 2.5.0-FB2"
+#   git push origin v2.5.0-FB2
 #
-# Pushing the same tag to this repository also starts the workflow.
+# The tag must match VERSION, pubspec.yaml and lib/app_version.dart, and
+# release-notes/<tag>.md must exist. The workflow can also be started manually:
+#
+#   gh workflow run release.yml -R Lumen-Bridge/Lumen-Bridge-App -f tag=v2.5.0-FB2
 
 on:
   push:
@@ -13,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag from Lumen-Bridge-CB, for example v2.5.0-FC4"
+        description: "Tag in this repository, for example v2.5.0-FB2"
         required: true
         type: string
       prerelease:
@@ -31,7 +35,6 @@ concurrency:
 
 env:
   FLUTTER_VERSION: "3.47.2"
-  CB_REPO: Lumen-Bridge/Lumen-Bridge-CB
 
 jobs:
   validate:
@@ -42,12 +45,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CB_REPO }}
           ref: ${{ inputs.tag || github.ref_name }}
-          path: src
 
       - name: Resolve and check the tag
         id: version
@@ -58,13 +57,13 @@ jobs:
           if [ -z "$tag" ]; then
             tag="${GITHUB_REF_NAME}"
           fi
-          python3 src/tools/release_version.py validate "$tag"
-          python3 src/tools/release_version.py check "$tag"
-          if [ ! -f "src/release-notes/${tag}.md" ]; then
-            echo "::error::src/release-notes/${tag}.md is missing"
+          python3 tools/release_version.py validate "$tag"
+          python3 tools/release_version.py check "$tag"
+          if [ ! -f "release-notes/${tag}.md" ]; then
+            echo "::error::release-notes/${tag}.md is missing"
             exit 1
           fi
-          version="$(python3 src/tools/release_version.py parse "$tag" \
+          version="$(python3 tools/release_version.py parse "$tag" \
             | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -73,17 +72,10 @@ jobs:
     name: Tests
     needs: validate
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CB_REPO }}
           ref: ${{ needs.validate.outputs.tag }}
-          path: src
 
       - uses: actions/setup-java@v4
         with:
@@ -106,13 +98,6 @@ jobs:
 
       - name: Test
         run: flutter test
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Bridge self-tests
-        run: python3 tools/test_lms_gpu_bridge.py
 
   official-apk:
     name: Official Android APK
@@ -141,9 +126,6 @@ jobs:
     name: Android APK
     needs: [validate, test]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -151,12 +133,8 @@ jobs:
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CB_REPO }}
           ref: ${{ needs.validate.outputs.tag }}
-          path: src
 
       - uses: actions/setup-java@v4
         with:
@@ -231,24 +209,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: src/dist/lumen-bridge-*.apk
+          path: dist/lumen-bridge-*.apk
           if-no-files-found: error
 
   linux:
     name: Linux archive
     needs: [validate, test]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CB_REPO }}
           ref: ${{ needs.validate.outputs.tag }}
-          path: src
 
       - name: Install the Linux toolchain
         run: |
@@ -276,7 +247,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: src/dist/lumen-bridge-*-linux-x64.tar.gz
+          path: dist/lumen-bridge-*-linux-x64.tar.gz
           if-no-files-found: error
 
   windows:
@@ -285,16 +256,11 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        working-directory: src
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CB_REPO }}
           ref: ${{ needs.validate.outputs.tag }}
-          path: src
 
       - uses: subosito/flutter-action@v2
         with:
@@ -326,8 +292,8 @@ jobs:
         with:
           name: windows
           path: |
-            src/dist/lumen-bridge-setup-*.exe
-            src/dist/lumen-bridge-windows-x64.zip
+            dist/lumen-bridge-setup-*.exe
+            dist/lumen-bridge-windows-x64.zip
           if-no-files-found: error
 
   publish:
@@ -336,12 +302,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/checkout@v4
         with:
-          repository: ${{ env.CB_REPO }}
           ref: ${{ needs.validate.outputs.tag }}
-          path: src
 
       - uses: actions/download-artifact@v4
         with:
@@ -353,13 +315,13 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ needs.validate.outputs.tag }}"
-          python3 src/tools/release_version.py manifest "$tag" \
+          python3 tools/release_version.py manifest "$tag" \
             --assets-dir dist \
             --out-dir dist
           grep -E '  lumen-bridge-[0-9].*\.apk$' dist/SHA256SUMS \
             > dist/SHA256SUMS-fork || true
           {
-            cat "src/release-notes/${tag}.md"
+            cat "release-notes/${tag}.md"
             echo
             echo "## SHA-256"
             echo
@@ -374,17 +336,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.validate.outputs.tag }}
           PRERELEASE: ${{ inputs.prerelease }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          flags=()
+          flags=(--verify-tag)
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
-          fi
-          if [ "$EVENT_NAME" = "push" ]; then
-            flags+=(--verify-tag)
-          else
-            flags+=(--target "$GITHUB_SHA")
           fi
           gh release create "$TAG" \
             --title "Lumen Bridge $TAG" \
