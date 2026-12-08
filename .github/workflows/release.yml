@@ -1,0 +1,393 @@
+name: Release
+
+# Builds APK, EXE and Linux from a tag in Lumen-Bridge-CB.
+#
+#   gh workflow run release.yml -R Lumen-Bridge/Lumen-Bridge-App -f tag=v2.5.0-FC4
+#
+# Pushing the same tag to this repository also starts the workflow.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag from Lumen-Bridge-CB, for example v2.5.0-FC4"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.47.2"
+  CB_REPO: Lumen-Bridge/Lumen-Bridge-CB
+
+jobs:
+  validate:
+    name: Validate version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CB_REPO }}
+          ref: ${{ inputs.tag || github.ref_name }}
+          path: src
+
+      - name: Resolve and check the tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          fi
+          python3 src/tools/release_version.py validate "$tag"
+          python3 src/tools/release_version.py check "$tag"
+          if [ ! -f "src/release-notes/${tag}.md" ]; then
+            echo "::error::src/release-notes/${tag}.md is missing"
+            exit 1
+          fi
+          version="$(python3 src/tools/release_version.py parse "$tag" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Tests
+    needs: validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CB_REPO }}
+          ref: ${{ needs.validate.outputs.tag }}
+          path: src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bridge self-tests
+        run: python3 tools/test_lms_gpu_bridge.py
+
+  official-apk:
+    name: Official Android APK
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the upstream APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          release="$(curl -fsSL https://api.github.com/repos/creator-mine/lm-chat/releases/latest)"
+          url="$(printf '%s' "$release" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"] == "lm-chat-universal.apk"))')"
+          curl -fsSL "$url" -o dist/lm-chat-universal.apk
+          test -s dist/lm-chat-universal.apk
+          sha256sum dist/lm-chat-universal.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-apk
+          path: dist/lm-chat-universal.apk
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    needs: [validate, test]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CB_REPO }}
+          ref: ${{ needs.validate.outputs.tag }}
+          path: src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Require the fork keystore
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing fork Android secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Configure release signing
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' |
+            base64 --decode > android/app/release.jks
+          {
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=release.jks\n'
+          } > android/key.properties
+          chmod 600 android/key.properties android/app/release.jks
+
+      - name: Build the fork APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          flutter build apk --release
+          version="${{ needs.validate.outputs.version }}"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/lumen-bridge-${version}.apk"
+
+      - name: Verify the signature
+        run: |
+          set -euo pipefail
+          apk="$(ls dist/lumen-bridge-*.apk)"
+          apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" \
+            -name apksigner -type f | sort | tail -1)"
+          certs="$("$apksigner" verify --print-certs "$apk")"
+          digest="$(printf '%s\n' "$certs" |
+            sed -n 's/.*SHA-256 digest: //p' | head -1)"
+          if [ -z "$digest" ]; then
+            echo "::error::The fork APK is not signed"
+            exit 1
+          fi
+          if printf '%s\n' "$certs" | grep -qi 'Android Debug'; then
+            echo "::error::The fork APK is signed with the Android debug key"
+            exit 1
+          fi
+          if [ "$digest" != "0ae0d322beaaa9cd1cb8fa8fd182f1c2734e768be345300721ad4b10521a25d2" ]; then
+            echo "::error::Unexpected signing certificate: $digest"
+            exit 1
+          fi
+          printf '%s\n' "$certs"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: src/dist/lumen-bridge-*.apk
+          if-no-files-found: error
+
+  linux:
+    name: Linux archive
+    needs: [validate, test]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CB_REPO }}
+          ref: ${{ needs.validate.outputs.tag }}
+          path: src
+
+      - name: Install the Linux toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev libsecret-1-dev liblzma-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Build and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build linux --release
+          mkdir -p dist
+          version="${{ needs.validate.outputs.version }}"
+          tar -czf "dist/lumen-bridge-${version}-linux-x64.tar.gz" \
+            -C build/linux/x64/release/bundle .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: src/dist/lumen-bridge-*-linux-x64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    needs: [validate, test]
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CB_REPO }}
+          ref: ${{ needs.validate.outputs.tag }}
+          path: src
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build release and installer
+        run: ./tools/build_windows_installer.ps1
+
+      - name: Collect setup and portable archive
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ needs.validate.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $setup = Get-ChildItem dist -Filter '*setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Installer was not built' }
+          $target = "dist/lumen-bridge-setup-$version.exe"
+          if ($setup.FullName -ne (Join-Path (Get-Location) $target)) {
+            Copy-Item $setup.FullName $target -Force
+          }
+          Compress-Archive -Path 'build/windows/x64/runner/Release/*' `
+            -DestinationPath "dist/lumen-bridge-windows-x64.zip" -Force
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            src/dist/lumen-bridge-setup-*.exe
+            src/dist/lumen-bridge-windows-x64.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [validate, official-apk, android, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CB_REPO }}
+          ref: ${{ needs.validate.outputs.tag }}
+          path: src
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums and update manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ needs.validate.outputs.tag }}"
+          python3 src/tools/release_version.py manifest "$tag" \
+            --assets-dir dist \
+            --out-dir dist
+          grep -E '  lumen-bridge-[0-9].*\.apk$' dist/SHA256SUMS \
+            > dist/SHA256SUMS-fork || true
+          {
+            cat "src/release-notes/${tag}.md"
+            echo
+            echo "## SHA-256"
+            echo
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } > release-body.md
+          ls -lh dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$TAG" \
+            --title "Lumen Bridge $TAG" \
+            --notes-file release-body.md \
+            "${flags[@]}" \
+            dist/*
