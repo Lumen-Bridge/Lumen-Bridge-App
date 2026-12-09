@@ -258,10 +258,10 @@ wiki-репозиторий.
 
 ```bash
 python3 tools/release_version.py bump --base 2.5.0 --type F --area B --number 2
-# отредактируйте release-notes/v2.5.0-FB2.md
-git add -A && git commit -m "Release v2.5.0-FB2"
-git tag v2.5.0-FB2 && git push origin main --tags
-tools/release.sh v2.5.0-FB2
+# отредактируйте release-notes/v2.5.0-FB3.md
+git add -A && git commit -m "Release v2.5.0-FB3"
+git tag v2.5.0-FB3 && git push origin main --tags
+tools/release.sh v2.5.0-FB3
 ```
 
 CI собирает подписанный APK, официальный `lm-chat-universal.apk`, Windows

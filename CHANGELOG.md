@@ -15,6 +15,15 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## v2.5.0-FB3 — 2026-12-09
+
+### Fixed
+
+- A deliberate scroll now detaches the chat from the bottom immediately,
+  even inside the 24 px bottom zone. Previously the viewport kept jumping to
+  the newest token, which made the text impossible to pull away.
+- The "down" button appears as soon as the reader detaches.
+
 ## v2.5.0-FB2 — 2026-12-09
 
 ### Fixed

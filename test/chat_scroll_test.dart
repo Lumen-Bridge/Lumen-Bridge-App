@@ -61,6 +61,35 @@ void main() {
     );
   });
 
+  testWidgets('a small drag inside the 24 px zone detaches', (tester) async {
+    await _setSize(tester);
+    final memory = ChatScrollMemory();
+    await tester.pumpWidget(_viewport(memory: memory));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 20));
+    await tester.pumpAndSettle();
+
+    final state = tester.state<ChatViewportState>(find.byType(ChatViewport));
+    expect(state.following, isFalse);
+    expect(
+      state.maxScrollExtent - state.scrollOffset,
+      lessThan(24),
+      reason: 'the test must detach inside the old threshold zone',
+    );
+    expect(find.byTooltip('Вниз'), findsOneWidget);
+
+    final before = tester.getTopLeft(find.text('msg29')).dy;
+    await tester.pumpWidget(_viewport(memory: memory, revision: 1));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.state<ChatViewportState>(find.byType(ChatViewport)).following,
+      isFalse,
+    );
+    expect(tester.getTopLeft(find.text('msg29')).dy, closeTo(before, 1));
+  });
+
   testWidgets('at the bottom keeps following new content', (tester) async {
     await _setSize(tester);
     final memory = ChatScrollMemory();

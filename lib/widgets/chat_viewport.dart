@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../chat_scroll_memory.dart';
 import '../l10n.dart';
 
-const double _bottomThreshold = 24;
 const double _jumpButtonDistance = 80;
 
 /// Lets the screen ask the current chat viewport to jump to the newest message.
@@ -30,8 +30,9 @@ class ChatViewportController {
 /// A chronological message list with independent reading position.
 ///
 /// While the viewport is at the bottom it follows new tokens. As soon as the
-/// user scrolls up by more than [_bottomThreshold], the viewport stays where it
-/// is: new messages are appended below without moving the visible text.
+/// user scrolls up at all, the viewport stays where it is: new messages are
+/// appended below without moving the visible text. A deliberate drag always
+/// detaches, even when the list is only a few pixels from the bottom.
 class ChatViewport extends StatefulWidget {
   const ChatViewport({
     super.key,
@@ -66,6 +67,7 @@ class ChatViewportState extends State<ChatViewport> {
   bool _showJumpButton = false;
   bool _hasNewBelow = false;
   bool _jumpScheduled = false;
+  bool _userScrolling = false;
   double _lastPixels = 0;
   Timer? _rememberTimer;
 
@@ -117,20 +119,37 @@ class ChatViewportState extends State<ChatViewport> {
     final position = _controller.position;
     if (!position.hasContentDimensions) return;
     _lastPixels = position.pixels;
-    final atBottom =
-        position.pixels >= position.maxScrollExtent - _bottomThreshold;
-    if (atBottom != _stickToBottom) {
+    // A deliberate drag detaches immediately, even inside the old 24 px
+    // zone. Programmatic jumps and content growth must not change the mode.
+    final follow = _userScrolling
+        ? position.pixels >= position.maxScrollExtent - 1
+        : _stickToBottom;
+    if (follow != _stickToBottom) {
       setState(() {
-        _stickToBottom = atBottom;
-        if (atBottom) _hasNewBelow = false;
+        _stickToBottom = follow;
+        if (follow) _hasNewBelow = false;
       });
     }
     final showJump =
+        !_stickToBottom ||
         position.maxScrollExtent - position.pixels > _jumpButtonDistance;
     if (showJump != _showJumpButton) {
       setState(() => _showJumpButton = showJump);
     }
     _scheduleRemember();
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _userScrolling = true;
+    } else if (notification is UserScrollNotification &&
+        notification.direction != ScrollDirection.idle) {
+      _userScrolling = true;
+    } else if (notification is ScrollEndNotification) {
+      _userScrolling = false;
+    }
+    return false;
   }
 
   void _scheduleJumpToBottom() {
@@ -204,16 +223,21 @@ class ChatViewportState extends State<ChatViewport> {
     return Stack(
       children: [
         Positioned.fill(
-          child: NotificationListener<ScrollMetricsNotification>(
-            onNotification: (_) {
-              if (_stickToBottom) _scheduleJumpToBottom();
-              return false;
-            },
-            child: ListView.builder(
-              controller: _controller,
-              padding: widget.padding,
-              itemCount: widget.itemCount,
-              itemBuilder: widget.itemBuilder,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScrollNotification,
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                if (_stickToBottom && !_userScrolling) {
+                  _scheduleJumpToBottom();
+                }
+                return false;
+              },
+              child: ListView.builder(
+                controller: _controller,
+                padding: widget.padding,
+                itemCount: widget.itemCount,
+                itemBuilder: widget.itemBuilder,
+              ),
             ),
           ),
         ),
