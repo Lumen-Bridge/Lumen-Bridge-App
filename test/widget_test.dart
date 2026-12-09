@@ -181,6 +181,27 @@ void main() {
     expect(restored.loadOnDemand, isTrue);
   });
 
+  test('chat params and launch settings are normalized', () {
+    final chat = ChatSession.fromJson({
+      'id': 'chat',
+      'serverId': 'server',
+      'temperature': 9,
+      'topP': 9,
+      'maxTokens': -99,
+      'launch': {'contextLength': -1, 'gpuRatio': 9},
+      'messages': const [],
+    });
+    expect(chat.temperature, 2.0);
+    expect(chat.topP, 1.0);
+    expect(chat.maxTokens, -1);
+    expect(chat.launch.contextLength, isNull);
+    expect(chat.launch.gpuRatio, 1.0);
+
+    const launch = LaunchSettings();
+    expect(launch.copyWith(gpuRatio: 0).gpuRatio, 0.0);
+    expect(launch.copyWith(contextLength: 4096).contextLength, 4096);
+  });
+
   test('pending bridge job survives a restart', () {
     final chat = ChatSession(
       id: 'chat',

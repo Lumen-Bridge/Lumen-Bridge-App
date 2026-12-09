@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_version.dart';
+import 'l10n.dart';
 import 'release_version.dart';
 
 class UpdateException implements Exception {
@@ -97,6 +98,7 @@ class UpdateService extends ChangeNotifier {
   double progress = 0;
   String? error;
   String? status;
+  DateTime? _lastDownloadNotify;
 
   String get platform => _platformOverride ?? Platform.operatingSystem;
 
@@ -208,6 +210,7 @@ class UpdateService extends ChangeNotifier {
     progress = 0;
     error = null;
     status = null;
+    _lastDownloadNotify = null;
     notifyListeners();
     try {
       if (!canInstallHere) {
@@ -329,7 +332,16 @@ class UpdateService extends ChangeNotifier {
         if (expected > 0) {
           progress = (received / expected).clamp(0.0, 1.0);
           onProgress?.call(progress);
-          notifyListeners();
+          // A large APK arrives in thousands of chunks. Rebuilding the banner
+          // for each one is wasteful; 10 updates per second is smooth enough.
+          final now = DateTime.now();
+          final last = _lastDownloadNotify;
+          if (last == null ||
+              now.difference(last).inMilliseconds >= 100 ||
+              progress >= 1) {
+            _lastDownloadNotify = now;
+            notifyListeners();
+          }
         }
       }
       await sink.flush();
@@ -405,7 +417,7 @@ class UpdateService extends ChangeNotifier {
       await _updateChannel.invokeMethod<void>('installApk', {
         'path': file.path,
       });
-      status = 'Открыто системное окно установки. Нажмите «Обновить».';
+      status = L10n.t('Открыто системное окно установки. Нажмите «Обновить».');
     } on MissingPluginException {
       throw const UpdateException(
         'Установка APK не поддерживается на этом устройстве.',
@@ -451,7 +463,7 @@ class UpdateService extends ChangeNotifier {
       '-File',
       script.path,
     ], mode: ProcessStartMode.detached);
-    status = 'Устанавливаю обновление… Приложение закроется.';
+    status = L10n.t('Устанавливаю обновление… Приложение закроется.');
     notifyListeners();
     await Future<void>.delayed(const Duration(seconds: 1));
     exit(0);

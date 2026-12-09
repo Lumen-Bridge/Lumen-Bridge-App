@@ -7,6 +7,9 @@ final Random _idRandom = Random.secure();
 String newId() =>
     '${DateTime.now().microsecondsSinceEpoch}-${_idRandom.nextInt(0x7fffffff)}';
 
+/// `-1` and below mean "server default"; other values are kept as-is.
+int normalizeMaxTokens(int value) => value < -1 ? -1 : value;
+
 /// Short chat title from the first user message.
 ///
 /// Truncates by runes, not UTF-16 code units, so an emoji is never cut in
@@ -1370,11 +1373,11 @@ class LaunchSettings {
   }) => LaunchSettings(
     contextLength: identical(contextLength, _unset)
         ? this.contextLength
-        : contextLength as int?,
+        : (contextLength as num?)?.toInt(),
     loadOnDemand: loadOnDemand ?? this.loadOnDemand,
     ttlSeconds: identical(ttlSeconds, _unset)
         ? this.ttlSeconds
-        : ttlSeconds as int?,
+        : (ttlSeconds as num?)?.toInt(),
     flashAttention: identical(flashAttention, _unset)
         ? this.flashAttention
         : flashAttention as bool?,
@@ -1383,14 +1386,16 @@ class LaunchSettings {
         : offloadKvCache as bool?,
     evalBatchSize: identical(evalBatchSize, _unset)
         ? this.evalBatchSize
-        : evalBatchSize as int?,
+        : (evalBatchSize as num?)?.toInt(),
     physicalBatchSize: identical(physicalBatchSize, _unset)
         ? this.physicalBatchSize
-        : physicalBatchSize as int?,
+        : (physicalBatchSize as num?)?.toInt(),
     maxConcurrentPredictions: identical(maxConcurrentPredictions, _unset)
         ? this.maxConcurrentPredictions
-        : maxConcurrentPredictions as int?,
-    gpuRatio: identical(gpuRatio, _unset) ? this.gpuRatio : gpuRatio as double?,
+        : (maxConcurrentPredictions as num?)?.toInt(),
+    gpuRatio: identical(gpuRatio, _unset)
+        ? this.gpuRatio
+        : (gpuRatio as num?)?.toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -1405,21 +1410,26 @@ class LaunchSettings {
     if (gpuRatio != null) 'gpuRatio': gpuRatio,
   };
 
-  factory LaunchSettings.fromJson(Map<String, dynamic> json) => LaunchSettings(
-    contextLength: (json['contextLength'] as num?)?.toInt(),
-    loadOnDemand: json['loadOnDemand'] as bool? ?? true,
-    ttlSeconds: (json['ttlSeconds'] as num?)?.toInt(),
-    flashAttention: json['flashAttention'] as bool?,
-    offloadKvCache: json['offloadKvCache'] as bool?,
-    evalBatchSize: (json['evalBatchSize'] as num?)?.toInt(),
-    physicalBatchSize: json.containsKey('physicalBatchSize')
-        ? (json['physicalBatchSize'] as num?)?.toInt()
-        : 512,
-    maxConcurrentPredictions: json.containsKey('maxConcurrentPredictions')
-        ? (json['maxConcurrentPredictions'] as num?)?.toInt()
-        : 4,
-    gpuRatio: (json['gpuRatio'] as num?)?.toDouble(),
-  );
+  factory LaunchSettings.fromJson(Map<String, dynamic> json) {
+    final context = (json['contextLength'] as num?)?.toInt();
+    final ttl = (json['ttlSeconds'] as num?)?.toInt();
+    final gpu = (json['gpuRatio'] as num?)?.toDouble();
+    return LaunchSettings(
+      contextLength: context != null && context > 0 ? context : null,
+      loadOnDemand: json['loadOnDemand'] as bool? ?? true,
+      ttlSeconds: ttl != null && ttl > 0 ? ttl : null,
+      flashAttention: json['flashAttention'] as bool?,
+      offloadKvCache: json['offloadKvCache'] as bool?,
+      evalBatchSize: (json['evalBatchSize'] as num?)?.toInt(),
+      physicalBatchSize: json.containsKey('physicalBatchSize')
+          ? (json['physicalBatchSize'] as num?)?.toInt()
+          : 512,
+      maxConcurrentPredictions: json.containsKey('maxConcurrentPredictions')
+          ? (json['maxConcurrentPredictions'] as num?)?.toInt()
+          : 4,
+      gpuRatio: gpu?.clamp(0.0, 1.0).toDouble(),
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -2287,13 +2297,17 @@ class ChatSession {
             .map(ChatMessage.fromJson)
             .toList() ??
         [],
-    temperature: (json['temperature'] as num?)?.toDouble() ?? 0.7,
-    topP: (json['topP'] as num?)?.toDouble() ?? 0.95,
+    temperature: ((json['temperature'] as num?)?.toDouble() ?? 0.7)
+        .clamp(0.0, 2.0)
+        .toDouble(),
+    topP: ((json['topP'] as num?)?.toDouble() ?? 0.95)
+        .clamp(0.0, 1.0)
+        .toDouble(),
     topK: ((json['topK'] as num?)?.toInt() ?? 0).clamp(0, 1000),
     repeatPenalty: ((json['repeatPenalty'] as num?)?.toDouble() ?? 1.0)
         .clamp(0.5, 2.0)
         .toDouble(),
-    maxTokens: (json['maxTokens'] as num?)?.toInt() ?? -1,
+    maxTokens: normalizeMaxTokens((json['maxTokens'] as num?)?.toInt() ?? -1),
     systemPrompt: json['systemPrompt'] as String? ?? '',
     responseFormat: json['responseFormat'] is Map
         ? ResponseFormat.fromJson(

@@ -108,17 +108,28 @@ class LmChatApp extends StatelessWidget {
 }
 
 /// Keeps the native Windows caption in sync with the active Flutter theme.
-class _TitleBarSync extends StatelessWidget {
+class _TitleBarSync extends StatefulWidget {
   const _TitleBarSync({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    unawaited(WindowChrome.setDarkTitleBar(dark));
-    return child;
+  State<_TitleBarSync> createState() => _TitleBarSyncState();
+}
+
+class _TitleBarSyncState extends State<_TitleBarSync> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(
+      WindowChrome.setDarkTitleBar(
+        Theme.of(context).brightness == Brightness.dark,
+      ),
+    );
   }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Keeps the Android system bars in tune with the in-app theme, so the

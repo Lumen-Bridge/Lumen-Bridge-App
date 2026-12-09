@@ -75,9 +75,26 @@ class AppDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
+    final header = context
+        .select<
+          AppState,
+          ({
+            ServerConfig? server,
+            bool offline,
+            int serverCount,
+            bool hasServers,
+          })
+        >((state) {
+          final servers = state.servers;
+          return (
+            server: state.activeServer,
+            offline: state.isOffline,
+            serverCount: servers.length,
+            hasServers: servers.isNotEmpty,
+          );
+        });
+    final server = header.server;
     final scheme = Theme.of(context).colorScheme;
-    final server = state.activeServer;
     final colors = AppColors.of(context);
 
     final content = SafeArea(
@@ -122,7 +139,7 @@ class AppDrawer extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: server == null
                                   ? scheme.outline
-                                  : state.isOffline
+                                  : header.offline
                                   ? scheme.error
                                   : colors.success,
                               shape: BoxShape.circle,
@@ -132,9 +149,9 @@ class AppDrawer extends StatelessWidget {
                           Expanded(
                             child: Text(
                               server == null
-                                  ? (state.servers.isEmpty
-                                        ? 'нет сервера'
-                                        : 'не подключено')
+                                  ? (header.hasServers
+                                        ? 'не подключено'
+                                        : 'нет сервера')
                                   : server.hasRelay
                                   ? L10n.t('Подключено к реле')
                                   : serverLabel(server),
@@ -196,7 +213,7 @@ class AppDrawer extends StatelessWidget {
                   ),
                   subtitle: Text(
                     L10n.tf('{count} сервер(ов)', {
-                      'count': state.servers.length,
+                      'count': header.serverCount,
                     }),
                     style: const TextStyle(fontSize: 11),
                   ),
@@ -531,7 +548,10 @@ class ChatListState extends State<ChatList> {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
+    // Rebuild only when the list metadata changes; streamed tokens from any
+    // chat no longer rebuild every tile on every frame.
+    context.select<AppState, int>((state) => state.chatListRevision);
+    final state = context.read<AppState>();
     final scheme = Theme.of(context).colorScheme;
     final source = _showArchived ? state.archivedChats : state.activeChats;
     final chats = _filtered(source);

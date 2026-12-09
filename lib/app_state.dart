@@ -258,16 +258,57 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool checkingConnection = false;
   String? statusMessage;
   String? _lastModel;
+  bool _disposed = false;
 
   /// Monotonic counter for widgets that need to repaint while the active chat
   /// streams. The home screen selects only stable fields, so the message list
   /// watches this instead of rebuild the whole scaffold on every chunk.
   int revision = 0;
 
+  /// Changes only when the chat list itself changes (title, order, pin,
+  /// archive, generation start/stop), not on every streamed token. The sidebar
+  /// uses it instead of subscribing to the whole state.
+  int chatListRevision = 0;
+  String _chatListSignature = '';
+
   @override
   void notifyListeners() {
+    if (_disposed) return;
     revision++;
+    final signature = _buildChatListSignature();
+    if (signature != _chatListSignature) {
+      _chatListSignature = signature;
+      chatListRevision++;
+    }
     super.notifyListeners();
+  }
+
+  String _buildChatListSignature() {
+    final buffer = StringBuffer(data.manualChatOrder ? '1' : '0');
+    buffer
+      ..write('|')
+      ..write(activeChat?.id ?? '');
+    for (final chat in data.chats) {
+      buffer
+        ..write('|')
+        ..write(chat.id)
+        ..write(':')
+        ..write(chat.title)
+        ..write(':')
+        ..write(chat.updatedAt.microsecondsSinceEpoch)
+        ..write(':')
+        ..write(chat.messages.length)
+        ..write(':')
+        ..write(chat.pinned ? 1 : 0)
+        ..write(chat.archived ? 1 : 0)
+        ..write(':')
+        ..write(chat.sortOrder ?? '')
+        ..write(':')
+        ..write(chat.model)
+        ..write(':')
+        ..write(isGenerating(chat) ? 1 : 0);
+    }
+    return buffer.toString();
   }
 
   /// Incremented when the app comes back from the background, so the chat can
@@ -537,6 +578,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposed = true;
     try {
       WidgetsBinding.instance.removeObserver(this);
     } catch (_) {
@@ -1801,13 +1843,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     String? systemPrompt,
     ResponseFormat? responseFormat,
   }) {
-    if (temperature != null) chat.temperature = temperature;
-    if (topP != null) chat.topP = topP;
+    if (temperature != null) {
+      chat.temperature = temperature.clamp(0.0, 2.0).toDouble();
+    }
+    if (topP != null) chat.topP = topP.clamp(0.0, 1.0).toDouble();
     if (topK != null) chat.topK = topK.clamp(0, 1000);
     if (repeatPenalty != null) {
       chat.repeatPenalty = repeatPenalty.clamp(0.5, 2.0).toDouble();
     }
-    if (maxTokens != null) chat.maxTokens = maxTokens;
+    if (maxTokens != null) chat.maxTokens = normalizeMaxTokens(maxTokens);
     if (systemPrompt != null) chat.systemPrompt = systemPrompt;
     if (responseFormat != null) chat.responseFormat = responseFormat;
     _scheduleSave();

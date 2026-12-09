@@ -14,6 +14,7 @@ class L10n {
   static bool get isEnglish => _language == 'en';
 
   static final Map<String, String> _cache = {};
+  static const int _cacheLimit = 2000;
 
   static void setLanguage(String code) {
     _language = code.toLowerCase().startsWith('en') ? 'en' : 'ru';
@@ -35,6 +36,7 @@ class L10n {
         value = value.replaceAll(key, _en[key]!);
       }
     }
+    if (_cache.length >= _cacheLimit) _cache.clear();
     _cache[ru] = value;
     return value;
   }
@@ -775,6 +777,10 @@ class L10n {
     'Нет доступных релизов для этой платформы.':
         'No releases available for this platform.',
     'установлено': 'installed',
+    'Открыто системное окно установки. Нажмите «Обновить».':
+        'The system installer is open. Tap “Update”.',
+    'Устанавливаю обновление… Приложение закроется.':
+        'Installing the update… The app will close.',
     'откат': 'rollback',
     'Откатить версию?': 'Roll back?',
     'Android не разрешает установить более старый versionCode поверх текущего. Если системный установщик откажет, экспортируйте чаты, удалите приложение и установите выбранный APK вручную.': 'Android does not allow installing a lower versionCode over the current one. If the system installer refuses, export your chats, uninstall the app and install the chosen APK manually.',
@@ -1010,7 +1016,12 @@ class L10n {
     'Не удалось подключиться. Проверьте, что LM Studio запущен, ':
         'Could not connect. Check that LM Studio is running, ',
     'включён «Serve on Local Network» и брандмауэр не блокирует порт.': '“Serve on Local Network” is enabled and the firewall is not blocking the port.',
+    'Не удалось подключиться. Проверьте адрес сервера, сеть и брандмауэр. Для LM Studio также включите «Serve on Local Network».': 'Could not connect. Check the server address, network and firewall. For LM Studio, also enable “Serve on Local Network”.',
+    'Не удалось установить защищённое соединение (TLS). Проверьте сертификат сервера.': 'Could not establish a secure connection (TLS). Check the server certificate.',
+    'Сервер не ответил вовремя. Возможно, модель ещё загружается или провайдер отвечает медленно.': 'The server did not respond in time. The model may still be loading or the provider is slow.',
+    'Соединение прервано: {message}': 'Connection interrupted: {message}',
     'Неверный токен мостика (401)': 'Invalid bridge token (401)',
+    'Мостик обращается к LM Studio без токена. Отключите «Чат через мост» в настройках сервера или задайте LMS_API_KEY в сервисе lms-gpu-bridge.': 'The bridge calls LM Studio without a token. Turn off “Chat via bridge” in the server settings or set LMS_API_KEY in the lms-gpu-bridge service.',
     'Мостик не найден (404). Проверьте адрес и обновите lms_gpu_bridge.py.': 'Bridge not found (404). Check the address and update lms_gpu_bridge.py.',
     'Ошибка {code}{detail}': 'Error {code}{detail}',
     'Неверный или отсутствующий API-токен LM Studio (401). '

@@ -381,6 +381,7 @@ class _PluginLogCardState extends State<_PluginLogCard> {
   bool _loading = false;
   bool _started = false;
   String? _busyLevel;
+  String? _serverId;
 
   @override
   void didChangeDependencies() {
@@ -388,6 +389,7 @@ class _PluginLogCardState extends State<_PluginLogCard> {
     if (_started) return;
     _started = true;
     final server = context.read<AppState>().activeServer;
+    _serverId = server?.id;
     if (_configured(server)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_refresh(server!));
@@ -506,6 +508,19 @@ class _PluginLogCardState extends State<_PluginLogCard> {
     final server = context.select<AppState, ServerConfig?>(
       (state) => state.activeServer,
     );
+    if (server?.id != _serverId) {
+      // The card belongs to the active server; do not keep showing the
+      // previous machine's plugin status and log.
+      _serverId = server?.id;
+      _status = null;
+      _page = null;
+      _error = null;
+      if (_configured(server) && !_loading) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_loading) unawaited(_refresh(server!));
+        });
+      }
+    }
     final scheme = Theme.of(context).colorScheme;
     final page = _page;
     final entries = page?.entries.take(50).toList() ?? const <PluginLogEntry>[];

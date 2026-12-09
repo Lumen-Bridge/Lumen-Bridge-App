@@ -30,12 +30,19 @@ class UpdateBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final service = _watchUpdateService(context);
+    final service = readUpdateService(context);
     if (service == null) return const SizedBox.shrink();
-    final state = context.watch<AppState>();
-    final info = service.available;
-    if (info == null || !service.canInstallHere) return const SizedBox.shrink();
-    if (state.data.skippedUpdateTag == info.tag) return const SizedBox.shrink();
+    final info = context.select<UpdateService, UpdateInfo?>(
+      (service) => service.available,
+    );
+    final canInstall = context.select<UpdateService, bool>(
+      (service) => service.canInstallHere,
+    );
+    if (info == null || !canInstall) return const SizedBox.shrink();
+    final skippedTag = context.select<AppState, String>(
+      (state) => state.data.skippedUpdateTag,
+    );
+    if (skippedTag == info.tag) return const SizedBox.shrink();
 
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -76,7 +83,7 @@ class UpdateBanner extends StatelessWidget {
           IconButton(
             visualDensity: VisualDensity.compact,
             onPressed: () {
-              state.skipUpdate(info.tag);
+              context.read<AppState>().skipUpdate(info.tag);
               service.dismiss();
             },
             icon: Icon(

@@ -1868,8 +1868,8 @@ String bridgeAuthHint(String message) {
       lower.contains('api token') || lower.contains('authorization');
   if (!authProblem) return message;
   return '$message\n\n'
-      'Мостик обращается к LM Studio без токена. Отключите «Чат через мост» '
-      'в настройках сервера или задайте LMS_API_KEY в сервисе lms-gpu-bridge.';
+      '${L10n.t('Мостик обращается к LM Studio без токена. Отключите «Чат через мост» '
+      'в настройках сервера или задайте LMS_API_KEY в сервисе lms-gpu-bridge.')}';
 }
 
 /// Builds a ready-to-run `lms load` command for manual GPU offload.
@@ -1889,39 +1889,51 @@ String friendlyNetworkError(Object error) {
   if (error is SocketException) {
     final text = error.toString().toLowerCase();
     if (text.contains('failed host lookup') || text.contains('nodename')) {
-      return 'Не удалось найти сервер. Проверьте адрес.';
+      return L10n.t('Не удалось найти сервер. Проверьте адрес.');
     }
-    return 'Не удалось подключиться. Проверьте адрес сервера, сеть и '
-        'брандмауэр. Для LM Studio также включите «Serve on Local Network».';
+    return L10n.t(
+      'Не удалось подключиться. Проверьте адрес сервера, сеть и '
+      'брандмауэр. Для LM Studio также включите «Serve on Local Network».',
+    );
   }
   if (error is HandshakeException) {
-    return 'Не удалось установить защищённое соединение (TLS). '
-        'Проверьте сертификат сервера.';
+    return L10n.t(
+      'Не удалось установить защищённое соединение (TLS). '
+      'Проверьте сертификат сервера.',
+    );
   }
   if (error is TimeoutException) {
-    return 'Сервер не ответил вовремя. Возможно, модель ещё загружается '
-        'или провайдер отвечает медленно.';
+    return L10n.t(
+      'Сервер не ответил вовремя. Возможно, модель ещё загружается '
+      'или провайдер отвечает медленно.',
+    );
   }
   if (error is HttpException) {
-    return 'Соединение прервано: ${error.message}';
+    return L10n.tf('Соединение прервано: {message}', {
+      'message': error.message,
+    });
   }
 
   final text = error.toString().toLowerCase();
   if (text.contains('failed host lookup') || text.contains('nodename')) {
-    return 'Не удалось найти сервер. Проверьте адрес.';
+    return L10n.t('Не удалось найти сервер. Проверьте адрес.');
   }
   if (text.contains('connection refused') ||
       text.contains('connection failed') ||
       text.contains('socketexception')) {
-    return 'Не удалось подключиться. Проверьте адрес сервера, сеть и '
-        'брандмауэр. Для LM Studio также включите «Serve on Local Network».';
+    return L10n.t(
+      'Не удалось подключиться. Проверьте адрес сервера, сеть и '
+      'брандмауэр. Для LM Studio также включите «Serve on Local Network».',
+    );
   }
   if (text.contains('timed out') || text.contains('timeout')) {
-    return 'Сервер не ответил вовремя. Возможно, модель ещё загружается '
-        'или провайдер отвечает медленно.';
+    return L10n.t(
+      'Сервер не ответил вовремя. Возможно, модель ещё загружается '
+      'или провайдер отвечает медленно.',
+    );
   }
   if (text.contains('connection closed') || text.contains('aborted')) {
-    return 'Соединение прервано.';
+    return L10n.t('Соединение прервано.');
   }
   return error.toString();
 }

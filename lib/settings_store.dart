@@ -25,13 +25,17 @@ class SettingsStore {
     String? systemPrompt,
     ResponseFormat? responseFormat,
   }) {
-    if (temperature != null) data.defaultTemperature = temperature;
-    if (topP != null) data.defaultTopP = topP;
+    if (temperature != null) {
+      data.defaultTemperature = temperature.clamp(0.0, 2.0).toDouble();
+    }
+    if (topP != null) data.defaultTopP = topP.clamp(0.0, 1.0).toDouble();
     if (topK != null) data.defaultTopK = topK.clamp(0, 1000);
     if (repeatPenalty != null) {
       data.defaultRepeatPenalty = repeatPenalty.clamp(0.5, 2.0).toDouble();
     }
-    if (maxTokens != null) data.defaultMaxTokens = maxTokens;
+    if (maxTokens != null) {
+      data.defaultMaxTokens = normalizeMaxTokens(maxTokens);
+    }
     if (systemPrompt != null) data.defaultSystemPrompt = systemPrompt;
     if (responseFormat != null) data.defaultResponseFormat = responseFormat;
     _saveAndNotify();

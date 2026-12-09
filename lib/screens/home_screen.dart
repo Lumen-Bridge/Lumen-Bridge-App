@@ -79,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _draftChatId = _appState!.activeChat?.id;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      _onAppStateChanged();
       await context.read<AppState>().start();
       if (!mounted) return;
       unawaited(_maybePromptColibriStart());
@@ -363,6 +364,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onAppStateChanged() {
+    final status = _appState?.statusMessage;
+    if (status != null && status != _lastStatus) {
+      _lastStatus = status;
+      _appState!.statusMessage = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(status)));
+      });
+    }
+
     final chatId = _appState?.activeChat?.id;
     if (chatId == _draftChatId) return;
     _rememberDraft();
@@ -949,7 +962,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             bool sending,
             bool offline,
             bool checking,
-            String? status,
             bool sidebarCollapsed,
             double sidebarWidth,
             bool responseFormatText,
@@ -965,7 +977,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             sending: state.sending,
             offline: state.isOffline,
             checking: state.checkingConnection,
-            status: state.statusMessage,
             sidebarCollapsed: state.data.sidebarCollapsed,
             sidebarWidth: state.data.sidebarWidth,
             responseFormatText: chat?.responseFormat.isText ?? true,
@@ -983,18 +994,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _selectionMode = false;
       _selectionChatId = null;
       _selectedMessageIds.clear();
-    }
-
-    if (view.status != null && view.status != _lastStatus) {
-      _lastStatus = view.status;
-      final message = view.status!;
-      state.statusMessage = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(message)));
-      });
     }
 
     final wide = MediaQuery.sizeOf(context).width >= 960;

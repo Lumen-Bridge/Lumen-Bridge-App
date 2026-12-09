@@ -234,10 +234,21 @@ class FileSecretStore implements SecretStore {
 
   @override
   Future<void> write(String serverId, ServerSecrets secrets) async {
-    await _put('lm_chat.$serverId.apiKey', secrets.apiKey);
-    await _put('lm_chat.$serverId.bridgeToken', secrets.bridgeToken);
-    await _put('lm_chat.$serverId.pluginToken', secrets.pluginToken);
-    await _put('lm_chat.$serverId.relayToken', secrets.relayToken);
+    final values = await _load();
+    _set(values, 'lm_chat.$serverId.apiKey', secrets.apiKey);
+    _set(values, 'lm_chat.$serverId.bridgeToken', secrets.bridgeToken);
+    _set(values, 'lm_chat.$serverId.pluginToken', secrets.pluginToken);
+    _set(values, 'lm_chat.$serverId.relayToken', secrets.relayToken);
+    _values = values;
+    await _flush();
+  }
+
+  static void _set(Map<String, String> values, String key, String value) {
+    if (value.isEmpty) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
   }
 
   @override
