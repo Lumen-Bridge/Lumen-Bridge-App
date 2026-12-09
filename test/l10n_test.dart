@@ -31,6 +31,16 @@ void main() {
     expect(L10n.t('Отправить'), 'Send');
   });
 
+  test('sync statuses have English translations', () {
+    L10n.setLanguage('en');
+    expect(L10n.t('Синхронизация…'), 'Syncing…');
+    expect(
+      L10n.t('Соединение прервалось, повторяю…'),
+      'Connection lost, retrying…',
+    );
+    expect(L10n.t('Ошибка синхронизации'), 'Sync error');
+  });
+
   testWidgets('localized Text widget renders English', (tester) async {
     L10n.setLanguage('en');
     await tester.pumpWidget(

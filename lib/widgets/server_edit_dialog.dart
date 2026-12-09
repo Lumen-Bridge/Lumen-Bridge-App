@@ -495,6 +495,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
         client.close();
       }
     }
+    if (!mounted) return;
     setState(() {
       _testing = false;
       _testOk = ok;

@@ -81,7 +81,10 @@ String formatGpuRatio(double? ratio) {
 String stripAnsi(String text) => text
     .replaceAll(RegExp(r'\x1B\][^\x07]*(\x07|\x1B\\)'), '')
     .replaceAll(RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]'), '')
-    .replaceAll(RegExp(r'\[\??[0-9;]*[A-Za-z]'), '');
+    // Bare CSI tails left after a dropped ESC. Require a parameter (`?25`,
+    // `0;1`) or a known erase sequence (`[K`, `[J`); otherwise ordinary text
+    // such as `[INFO]` would lose its opening bracket.
+    .replaceAll(RegExp(r'\[(?:\?[0-9;]+|[0-9;]+)[A-Za-z]|\[[KJ]'), '');
 
 /// Cleans interactive `lms` output: ANSI frames, carriage-return redraws and
 /// "Loading … 69%" progress lines. Used for bridge errors and estimates.

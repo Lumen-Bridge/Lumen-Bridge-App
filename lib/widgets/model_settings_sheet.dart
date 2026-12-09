@@ -264,6 +264,7 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
       ),
     );
     if (value == null) return;
+    if (!mounted) return;
     var tokens = value < 256 ? 256 : value;
     if (max != null && tokens > max) tokens = max;
     _update(_launch.copyWith(contextLength: tokens));

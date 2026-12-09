@@ -70,6 +70,7 @@ class _SyncScreenState extends State<SyncScreen> {
       ),
     );
     controller.dispose();
+    if (!mounted) return;
     if (name == null || name.isEmpty) return;
     await _sync.setDeviceName(name);
   }
@@ -149,6 +150,7 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   Future<void> _pairAddress(String address) async {
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final paired = await _sync.pairWithAddress(address);
@@ -1016,6 +1018,7 @@ class _SyncScreenState extends State<SyncScreen> {
       ),
     );
     controller.dispose();
+    if (!mounted) return;
     if (value == null || value.trim().isEmpty) return;
     setState(() => _busy = true);
     try {
@@ -1052,6 +1055,7 @@ class _SyncScreenState extends State<SyncScreen> {
       ),
     );
     if (confirmed != true) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       await _relay.revokeDevice(device.id);

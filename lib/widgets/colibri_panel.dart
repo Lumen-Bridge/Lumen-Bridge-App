@@ -276,7 +276,10 @@ class _ColibriPanelState extends State<_ColibriPanel> {
         setState(() => _error = null);
         await _load();
       }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
     } finally {
+      _stopRequested = false;
       if (mounted) setState(() => _launching = false);
     }
   }

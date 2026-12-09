@@ -10,6 +10,12 @@ void main() {
     expect(text, contains('Error: broken'));
   });
 
+  test('stripAnsi keeps ordinary bracketed text', () {
+    expect(stripAnsi('[INFO] loaded'), '[INFO] loaded');
+    expect(stripAnsi('see [abc] and [1]'), 'see [abc] and [1]');
+    expect(stripAnsi('line\n[2Knext'), 'line\nnext');
+  });
+
   test('sanitizeCliOutput drops spinner frames and keeps the error', () {
     const raw =
         '\x1b[?25lLoading qwen3.5-9b 69% ⠴\r'
