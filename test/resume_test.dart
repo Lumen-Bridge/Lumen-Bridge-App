@@ -81,6 +81,53 @@ void main() {
     expect(message.hasPendingJob, isFalse);
   });
 
+  test('a failed resume keeps the pending job for a retry', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.statusCode = HttpStatus.internalServerError;
+      request.response.write(jsonEncode({'error': 'temporary'}));
+      await request.response.close();
+    });
+
+    final dir = await Directory.systemTemp.createTemp('lm_chat_resume_fail_');
+    addTearDown(() => dir.delete(recursive: true));
+    final state = AppState();
+    state.dataFileOverride = () async =>
+        File('${dir.path}${Platform.pathSeparator}lm_chat_data.json');
+
+    final config = ServerConfig(
+      id: 'server',
+      name: 'PC',
+      baseUrl: 'http://127.0.0.1:1234',
+      bridgeUrl: 'http://127.0.0.1:${server.port}/bridge',
+    );
+    final message = ChatMessage(
+      id: 'a3',
+      role: 'assistant',
+      jobId: 'job-fail',
+      jobServerId: 'server',
+    );
+    final chat = ChatSession(
+      id: 'chat-3',
+      serverId: 'server',
+      model: 'model',
+      messages: [
+        ChatMessage(id: 'u3', role: 'user', content: 'вопрос'),
+        message,
+      ],
+    );
+    state.data.servers.add(config);
+    state.data.chats.add(chat);
+
+    await state.resumeMessage(chat, message);
+
+    expect(message.hasPendingJob, isTrue);
+    expect(message.jobId, 'job-fail');
+    expect(message.error, isNotNull);
+    expect(message.streaming, isFalse);
+  });
+
   test('a colibri answer resumes through the proxy /chat job', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));

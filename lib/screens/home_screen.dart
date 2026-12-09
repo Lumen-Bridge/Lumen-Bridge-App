@@ -1116,6 +1116,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           );
 
+    final lastMessageIndex = (chat?.messages.length ?? 0) - 1;
+    final lastUserIndex = chat == null
+        ? -1
+        : chat.messages.lastIndexWhere((item) => item.role == 'user');
+
     final bodyContent = chat == null
         ? const SizedBox.shrink()
         : Center(
@@ -1143,8 +1148,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     );
                                   },
                                 )
-                              : Selector<AppState, int>(
-                                  selector: (_, state) => state.revision,
+                              : Selector<AppState, Object>(
+                                  selector: (_, state) {
+                                    final active = state.activeChat;
+                                    final last =
+                                        active == null ||
+                                            active.messages.isEmpty
+                                        ? null
+                                        : active.messages.last;
+                                    return (
+                                      count: active?.messages.length ?? 0,
+                                      lastId: last?.id ?? '',
+                                      content: last?.displayContent.length ?? 0,
+                                      reasoning:
+                                          last?.displayReasoning.length ?? 0,
+                                      activeVersion: last?.activeVersion,
+                                      editedAt: last
+                                          ?.editedAt
+                                          ?.millisecondsSinceEpoch,
+                                      error: last?.displayError,
+                                      notice: last?.displayNotice,
+                                      streaming: last?.streaming,
+                                      status: last?.status,
+                                    );
+                                  },
                                   builder: (context, revision, _) =>
                                       ChatViewport(
                                         key: ValueKey('chat-${chat.id}'),
@@ -1169,31 +1196,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         itemBuilder: (context, index) {
                                           final message = chat.messages[index];
                                           final isLast =
-                                              index == chat.messages.length - 1;
-                                          final messageIndex = index;
-                                          final lastUserIndex = chat.messages
-                                              .lastIndexWhere(
-                                                (item) => item.role == 'user',
-                                              );
+                                              index == lastMessageIndex;
                                           final nextIsAnswer =
-                                              messageIndex + 1 <
+                                              index + 1 <
                                                   chat.messages.length &&
-                                              chat
-                                                      .messages[messageIndex +
-                                                          1]
-                                                      .role ==
+                                              chat.messages[index + 1].role ==
                                                   'assistant';
                                           final canGenerateAnswer =
                                               message.isUser &&
-                                              messageIndex == lastUserIndex &&
+                                              index == lastUserIndex &&
                                               !view.sending &&
-                                              (messageIndex ==
-                                                      chat.messages.length -
-                                                          1 ||
+                                              (index == lastMessageIndex ||
                                                   (nextIsAnswer &&
-                                                      messageIndex + 1 ==
-                                                          chat.messages.length -
-                                                              1));
+                                                      index + 1 ==
+                                                          lastMessageIndex));
                                           return RepaintBoundary(
                                             key: ValueKey(message.id),
                                             child: MessageBubble(
@@ -1279,8 +1295,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                         )
                                                   : null,
                                               needsAnswer:
-                                                  messageIndex ==
-                                                  chat.messages.length - 1,
+                                                  index == lastMessageIndex,
                                               onResume:
                                                   message.hasPendingJob &&
                                                       !message.streaming &&

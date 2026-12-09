@@ -11,15 +11,25 @@ class ChatScrollPosition {
 }
 
 class ChatScrollMemory {
+  ChatScrollMemory({this.maxEntries = 200});
+
+  /// Positions are small, but chats come and go; cap the map so deleted chats
+  /// cannot leave unbounded state behind.
+  final int maxEntries;
   final Map<String, ChatScrollPosition> _positions = {};
 
   ChatScrollPosition? read(String chatId) => _positions[chatId];
 
   void save(String chatId, {required bool atBottom, required double offset}) {
+    // Re-insert so the oldest entry is the one evicted first.
+    _positions.remove(chatId);
     _positions[chatId] = ChatScrollPosition(
       atBottom: atBottom,
       offset: offset < 0 ? 0 : offset,
     );
+    while (_positions.length > maxEntries) {
+      _positions.remove(_positions.keys.first);
+    }
   }
 
   void clear(String chatId) {

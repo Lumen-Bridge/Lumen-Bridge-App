@@ -156,4 +156,28 @@ void main() {
     expect(state.following, isTrue);
     expect(state.scrollOffset, closeTo(state.maxScrollExtent, 1));
   });
+
+  testWidgets('an out-of-range saved offset is clamped', (tester) async {
+    await _setSize(tester);
+    final memory = ChatScrollMemory()
+      ..save('a', atBottom: false, offset: 999999);
+    await tester.pumpWidget(_viewport(memory: memory));
+    await tester.pumpAndSettle();
+
+    final state = tester.state<ChatViewportState>(find.byType(ChatViewport));
+    expect(state.scrollOffset, lessThanOrEqualTo(state.maxScrollExtent));
+  });
+
+  test('the memory map is capped and evicts the oldest chat', () {
+    final memory = ChatScrollMemory(maxEntries: 2);
+    memory.save('a', atBottom: false, offset: 10);
+    memory.save('b', atBottom: false, offset: 20);
+    // Saving "a" again makes it the most recent entry.
+    memory.save('a', atBottom: false, offset: 15);
+    memory.save('c', atBottom: false, offset: 30);
+
+    expect(memory.read('b'), isNull);
+    expect(memory.read('a')!.offset, 15);
+    expect(memory.read('c')!.offset, 30);
+  });
 }

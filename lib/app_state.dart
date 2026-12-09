@@ -2517,6 +2517,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (keepAlive) await BackgroundKeepAlive.start('Догружаю ответ…');
     final generation = Stopwatch()..start();
+    final partial = Stopwatch()..start();
+    final uiTicker = Stopwatch()..start();
+    var lastUiMs = -1000;
+    var hadError = false;
     int? serverElapsedMs;
     try {
       final stream = _generation.attachBridgeJob(
@@ -2531,10 +2535,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         if (chunk.elapsedMs != null) serverElapsedMs = chunk.elapsedMs;
         message.content += chunk.content;
         message.reasoning += chunk.reasoning;
-        notifyListeners();
+        if (partial.elapsed >= const Duration(seconds: 2)) {
+          partial.reset();
+          _scheduleSave();
+        }
+        // Same coalescing as a normal generation: do not rebuild the whole
+        // chat for every token.
+        final uiMs = uiTicker.elapsedMilliseconds;
+        if (uiMs - lastUiMs >= 50) {
+          lastUiMs = uiMs;
+          notifyListeners();
+        }
       }
     } catch (error) {
       if (!_generation.isAborted(chat.id)) {
+        hadError = true;
         final text = error is ApiException
             ? error.message
             : friendlyNetworkError(error);
@@ -2550,6 +2565,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
     } finally {
       generation.stop();
+      final aborted = _generation.isAborted(chat.id);
       message.streaming = false;
       final producedNothing =
           message.content.trim().isEmpty && message.reasoning.trim().isEmpty;
@@ -2570,9 +2586,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _applyTokenFallback(message, _historyFor(chat, message));
       }
       message.generationStartedAt = null;
-      message.jobId = null;
-      message.jobServerId = null;
-      message.jobSeq = 0;
+      // Keep the job id after a network failure so "Догрузить ответ" can try
+      // again. It is only safe to forget once the answer completed or the user
+      // explicitly stopped it.
+      if (!hadError || aborted) {
+        message.jobId = null;
+        message.jobServerId = null;
+        message.jobSeq = 0;
+      }
       chat.updatedAt = DateTime.now();
       _scheduleSave();
       _generation.finish(chat.id);

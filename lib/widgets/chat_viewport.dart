@@ -46,7 +46,11 @@ class ChatViewport extends StatefulWidget {
 
   final String chatId;
   final ChatScrollMemory memory;
-  final int revision;
+
+  /// Any value that changes when the visible chat content changes. It is
+  /// compared with `!=`, so a record with the message count, last id, content
+  /// lengths and status flags works and does not react to other chats.
+  final Object? revision;
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final EdgeInsetsGeometry padding;
@@ -76,7 +80,20 @@ class ChatViewportState extends State<ChatViewport> {
     _controller.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients) return;
-      if (_stickToBottom) _scheduleJumpToBottom();
+      if (_stickToBottom) {
+        _scheduleJumpToBottom();
+        return;
+      }
+      // A saved offset can be past the end after messages were deleted or the
+      // window became shorter; clamp it instead of showing a blank area.
+      final position = _controller.position;
+      if (!position.hasContentDimensions) return;
+      final max = position.maxScrollExtent;
+      if (_lastPixels > max) {
+        _lastPixels = max;
+        _controller.jumpTo(max);
+        _remember();
+      }
     });
   }
 
@@ -218,6 +235,7 @@ class ChatViewportState extends State<ChatViewport> {
                     right: 2,
                     top: 2,
                     child: Container(
+                      key: const ValueKey('new-below-dot'),
                       width: 10,
                       height: 10,
                       decoration: BoxDecoration(
