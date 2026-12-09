@@ -968,7 +968,7 @@ class ServerConfig {
   }
 
   Uri get modelsUri => Uri.parse('$normalizedBase/v1/models');
-  Uri get chatUri => Uri.parse(switch (protocol) {
+  Uri get chatUri => Uri.parse(switch (effectiveProtocol) {
     ServerProtocol.openAiResponses => '$normalizedBase/v1/responses',
     ServerProtocol.anthropic => '$normalizedBase/v1/messages',
     _ => '$normalizedBase/v1/chat/completions',

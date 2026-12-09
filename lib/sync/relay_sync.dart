@@ -955,6 +955,7 @@ class _Api {
   final String token;
   final http.Client client;
   static const Duration _timeout = Duration(seconds: 30);
+  static const int _maxBlobBytes = 32 * 1024 * 1024;
 
   Uri _uri(String path) => Uri.parse('$baseUrl/api/sync/$path');
   Map<String, String> get _headers => {
@@ -1128,6 +1129,9 @@ class _Api {
         .timeout(_timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw SyncException('HTTP ${response.statusCode}');
+    }
+    if (response.bodyBytes.length > _maxBlobBytes) {
+      throw SyncException('Вложение слишком большое');
     }
     return response.bodyBytes;
   }

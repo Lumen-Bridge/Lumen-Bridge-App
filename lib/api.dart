@@ -202,7 +202,8 @@ class LmClient {
     final headers = <String, String>{'Content-Type': 'application/json'};
     headers.addAll(server.relayHeaders);
     final key = server.apiKey.trim();
-    if (server.protocol == ServerProtocol.anthropic) {
+    final protocol = server.effectiveProtocol;
+    if (protocol == ServerProtocol.anthropic) {
       headers['anthropic-version'] = _anthropicVersion;
       if (key.isNotEmpty) headers['x-api-key'] = key;
     } else if (key.isNotEmpty) {
@@ -1073,7 +1074,7 @@ class LmClient {
     int? ttlSeconds,
   }) async* {
     _ensureBaseSafe(server);
-    switch (server.protocol) {
+    switch (server.effectiveProtocol) {
       case ServerProtocol.openAiChat:
         yield* _streamOpenAiChat(
           server: server,

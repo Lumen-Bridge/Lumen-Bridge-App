@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
@@ -846,7 +847,14 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     final response = await _http
         .send(request)
         .timeout(const Duration(seconds: 90));
-    final bytes = await response.stream.toBytes();
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      builder.add(chunk);
+      if (builder.length > syncMaxBundleBytes + 1024) {
+        throw SyncException('Ответ устройства слишком большой');
+      }
+    }
+    final bytes = builder.takeBytes();
     if (response.statusCode != 200) {
       var message = 'Ошибка устройства ${response.statusCode}';
       try {
