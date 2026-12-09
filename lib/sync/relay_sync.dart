@@ -150,6 +150,11 @@ class RelayChatSync extends ChangeNotifier {
     super.dispose();
   }
 
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   Future<void> init() async {
     if (!enabled) {
       _status = 'Выключено';
@@ -385,6 +390,25 @@ class RelayChatSync extends ChangeNotifier {
     );
     if (hasOtherKey) return null;
 
+    // Two devices added at nearly the same time can both conclude they are the
+    // first one and create different account keys. Elect the lowest id among
+    // devices seen recently; the others wait for its envelope. A device that
+    // disappeared ages out after five minutes, so the account is not blocked
+    // forever.
+    final cutoff =
+        DateTime.now().millisecondsSinceEpoch -
+        const Duration(minutes: 5).inMilliseconds;
+    final candidates =
+        _devices
+            .where((device) => !device.revoked && device.lastSeenAt >= cutoff)
+            .map((device) => device.id)
+            .where((id) => id.isNotEmpty)
+            .toList()
+          ..sort();
+    if (candidates.isNotEmpty && candidates.first != identity.deviceId) {
+      return null;
+    }
+
     // First device: create the account key and publish a self-envelope so a
     // later device can see that a key exists.
     final key = syncRandomBytes(32);
@@ -544,24 +568,52 @@ class RelayChatSync extends ChangeNotifier {
       final result = await api.changes(since: cursor, limit: 100);
       if (result.records.isEmpty) break;
       final busy = _busyChatIds();
+      var retryFrom = 0;
       for (final record in result.records) {
         if (record.deviceId == _store.identity?.deviceId) continue;
-        if (busy.contains(record.chatId)) return;
-        if (record.deleted) {
-          await _applyTombstone(record);
-        } else {
-          await _applyRecord(record, key, account);
+        if (busy.contains(record.chatId)) {
+          // Do not overwrite a chat that is generating here, and do not skip
+          // its record for good: hold the cursor before it so the next sync
+          // retries once the answer finishes. Later records in the batch are
+          // still applied and will be re-read harmlessly.
+          if (retryFrom == 0 && record.seq > 0) retryFrom = record.seq;
+          continue;
+        }
+        try {
+          var applied = true;
+          if (record.deleted) {
+            await _applyTombstone(record);
+          } else {
+            applied = await _applyRecord(record, key, account);
+          }
+          if (!applied && retryFrom == 0 && record.seq > 0) {
+            retryFrom = record.seq;
+          }
+        } catch (error) {
+          // One malformed or undecryptable record must never wedge the whole
+          // account: the cursor still advances, so the next sync can make
+          // progress. Keep a redacted diagnostic, never the payload.
+          AppLog.instance.warning(
+            'Синхронизация: запись пропущена',
+            detail: 'чат ${record.chatId}: $error',
+          );
         }
       }
-      cursor = result.next;
+      // Hold the cursor before one record whose attachment could not be
+      // downloaded. Re-applying the earlier records is harmless: merges are
+      // idempotent, and the next sync can fetch the blob again.
+      cursor = retryFrom > 0 ? retryFrom - 1 : result.next;
       _store.relay.cursor = cursor;
       await _store.saveRelay();
+      // Do not fetch the same batch again in this run: the retry belongs to
+      // the next sync, after the download has a chance to recover.
+      if (retryFrom > 0) break;
       batches++;
       if (result.records.length < 100) break;
     }
   }
 
-  Future<void> _applyRecord(
+  Future<bool> _applyRecord(
     RelaySyncRecord record,
     Uint8List key,
     RelayAccount account,
@@ -579,9 +631,9 @@ class RelayChatSync extends ChangeNotifier {
     );
     final plain = await SyncCipher.open(recordKey, record.ciphertext, aad);
     final decoded = jsonDecode(utf8.decode(plain));
-    if (decoded is! Map) return;
+    if (decoded is! Map) return true;
     final map = Map<String, dynamic>.from(decoded);
-    await _hydrateAttachments(map, key, account);
+    final hydrated = await _hydrateAttachments(map, key, account);
 
     final serverKey = map.remove('syncServerKey')?.toString() ?? '';
     if (serverKey.isNotEmpty) {
@@ -617,6 +669,7 @@ class RelayChatSync extends ChangeNotifier {
       }
       await _onMerged();
     }
+    return hydrated;
   }
 
   String? _findLocalAttachmentData(
@@ -638,13 +691,16 @@ class RelayChatSync extends ChangeNotifier {
     return null;
   }
 
-  Future<void> _hydrateAttachments(
+  static const int _maxBlobAttempts = 3;
+
+  Future<bool> _hydrateAttachments(
     Map<String, dynamic> chat,
     Uint8List key,
     RelayAccount account,
   ) async {
     final messages = chat['messages'];
-    if (messages is! List) return;
+    if (messages is! List) return true;
+    var ok = true;
     final scope = _accountScope(account);
     for (final message in messages) {
       if (message is! Map) continue;
@@ -678,13 +734,34 @@ class RelayChatSync extends ChangeNotifier {
             _blobData[blobId] = data;
           }
           _store.relay.uploadedBlobs.add(blobId);
+          _store.relay.blobRetries.remove(blobId);
           attachment['data'] = data;
-        } catch (_) {
+          // Only forget the blob id after the data is really here.
+          attachment.remove('syncBlob');
+        } catch (error) {
           attachment['data'] = '';
+          final attempts = (_store.relay.blobRetries[blobId] ?? 0) + 1;
+          if (attempts < _maxBlobAttempts) {
+            // Keep the cursor before this record so the next sync retries the
+            // download instead of permanently losing the attachment.
+            _store.relay.blobRetries[blobId] = attempts;
+            ok = false;
+            AppLog.instance.warning(
+              'Синхронизация: вложение не скачано',
+              detail: 'попытка $attempts из $_maxBlobAttempts: $error',
+            );
+          } else {
+            // A blob that is gone for good must not block the account forever.
+            _store.relay.blobRetries.remove(blobId);
+            AppLog.instance.warning(
+              'Синхронизация: вложение пропущено',
+              detail: 'после $_maxBlobAttempts попыток: $error',
+            );
+          }
         }
-        attachment.remove('syncBlob');
       }
     }
+    return ok;
   }
 
   Future<void> _applyTombstone(RelaySyncRecord record) async {
@@ -782,8 +859,11 @@ class RelayChatSync extends ChangeNotifier {
     _Api api,
     List<Map<String, dynamic>> records,
   ) async {
-    final next = await api.saveChanges(records);
-    if (next > _store.relay.cursor) _store.relay.cursor = next;
+    // Do not touch the pull cursor here. The relay assigns a global sequence
+    // to every record, including records written by other devices between our
+    // last pull and this push; advancing the pull cursor from this response
+    // would skip them forever.
+    await api.saveChanges(records);
   }
 
   Future<Map<String, dynamic>> _prepareChat(
@@ -804,7 +884,18 @@ class RelayChatSync extends ChangeNotifier {
           if (attachment is! Map) continue;
           final data = attachment['data']?.toString() ?? '';
           if (data.isEmpty) continue;
-          final bytes = Uint8List.fromList(base64Decode(data));
+          final Uint8List bytes;
+          try {
+            bytes = Uint8List.fromList(base64Decode(data));
+          } catch (error) {
+            // A malformed attachment from an old import must not block the
+            // whole chat (and therefore every later sync).
+            AppLog.instance.warning(
+              'Синхронизация: вложение пропущено',
+              detail: 'чат ${chat.id}: $error',
+            );
+            continue;
+          }
           final blobId = _blobId(key, bytes);
           if (!_store.relay.uploadedBlobs.contains(blobId)) {
             final blobKey = await _blobKey(key, scope, blobId);

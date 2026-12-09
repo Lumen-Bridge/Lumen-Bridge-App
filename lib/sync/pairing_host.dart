@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import 'models.dart';
 import 'service.dart';
 
@@ -108,7 +109,12 @@ class _SyncPairingHostState extends State<SyncPairingHost> {
     );
 
     if (accepted == true) {
-      await widget.service.acceptPairing(prompt);
+      final ok = await widget.service.acceptPairing(prompt);
+      if (!ok && context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(L10n.t('Сопряжение истекло. Повторите.'))),
+        );
+      }
     } else {
       await widget.service.declinePairing(prompt);
     }

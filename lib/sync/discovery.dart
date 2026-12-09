@@ -17,6 +17,7 @@ class SyncDiscovery {
   void Function(SyncDiscoveredPeer peer)? _onPeer;
   Timer? _scanTimer;
   bool _scanning = false;
+  Object? _scanOwner;
 
   bool get running => _socket != null;
   int get port => _socket?.port ?? 0;
@@ -129,6 +130,8 @@ class SyncDiscovery {
   }) async {
     if (_socket == null || _scanning) return;
     _scanning = true;
+    final owner = Object();
+    _scanOwner = owner;
     final message = jsonEncode({
       'kind': 'lm-chat-sync',
       'type': 'discover',
@@ -136,11 +139,19 @@ class SyncDiscovery {
       'deviceId': _deviceId,
     });
     final deadline = DateTime.now().add(timeout);
+    void finish() {
+      if (_scanOwner != owner) return;
+      _scanTimer?.cancel();
+      _scanTimer = null;
+      _scanning = false;
+      _scanOwner = null;
+    }
+
     void broadcast() {
-      if (_socket == null || DateTime.now().isAfter(deadline)) {
-        _scanTimer?.cancel();
-        _scanTimer = null;
-        _scanning = false;
+      if (_scanOwner != owner ||
+          _socket == null ||
+          DateTime.now().isAfter(deadline)) {
+        finish();
         return;
       }
       _send(InternetAddress('255.255.255.255'), _port, message);
@@ -151,14 +162,13 @@ class SyncDiscovery {
       broadcast();
     });
     await Future<void>.delayed(timeout);
-    _scanTimer?.cancel();
-    _scanTimer = null;
-    _scanning = false;
+    finish();
   }
 
   Future<void> stop() async {
     _scanTimer?.cancel();
     _scanTimer = null;
+    _scanOwner = null;
     _scanning = false;
     final socket = _socket;
     _socket = null;

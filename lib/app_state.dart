@@ -33,6 +33,7 @@ import 'sync/crypto.dart';
 import 'sync/merge.dart';
 import 'sync/relay_sync.dart';
 import 'sync/service.dart';
+import 'sync/store.dart';
 
 part 'app_state_transfer.dart';
 
@@ -231,6 +232,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   late final SyncService sync = SyncService(
     buildBundle: _buildSyncBundle,
     applyBundle: _applySyncBundle,
+    // Reuse the same secure-store wrapper as the history. On Linux without a
+    // Secret Service this falls back to a private file instead of silently
+    // failing to save the relay sync key.
+    store: SyncStore(secretStore: _store.secretStore),
   );
 
   late final RelayChatSync relaySync = RelayChatSync(

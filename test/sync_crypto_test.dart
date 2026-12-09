@@ -118,4 +118,24 @@ void main() {
     await reloaded.load();
     expect(reloaded.identity!.deviceId, identity.deviceId);
   });
+
+  test('the relay key survives without a platform keyring', () async {
+    final dir = await Directory.systemTemp.createTemp('lm_chat_sync_relay_');
+    addTearDown(() => dir.delete(recursive: true));
+    final secretsFile = File('${dir.path}/secrets.json');
+    final secrets = PlatformSecretStore(fallbackFile: () async => secretsFile);
+    final store = SyncStore(directory: () async => dir, secretStore: secrets);
+    await store.load();
+    await store.writeRelayKey('acc-1', 'key-material');
+
+    expect(await store.readRelayKey('acc-1'), 'key-material');
+    expect(await secretsFile.exists(), isTrue);
+
+    final reloaded = SyncStore(
+      directory: () async => dir,
+      secretStore: PlatformSecretStore(fallbackFile: () async => secretsFile),
+    );
+    await reloaded.load();
+    expect(await reloaded.readRelayKey('acc-1'), 'key-material');
+  });
 }

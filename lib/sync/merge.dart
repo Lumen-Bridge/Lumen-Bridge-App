@@ -193,19 +193,29 @@ _ChatMerge _mergeChat(ChatSession local, ChatSession remote) {
     }
 
     if (_sameMessage(existing, remoteMessage)) {
+      final adopted = _adoptAttachmentData(existing, remoteMessage);
       final changed = _mergeVersions(existing, remoteMessage);
-      if (changed) merged++;
+      if (changed || adopted) merged++;
       continue;
     }
 
+    _adoptAttachmentData(existing, remoteMessage);
     final remoteTime = _messageTime(remoteMessage);
     final localTime = _messageTime(existing);
     final remoteWins = remoteTime.isAfter(localTime);
 
     if (remoteWins) {
+      // Prefer the remote attachments only when they actually carry data.
+      // A record whose blob download failed has empty data; replacing a local
+      // copy with it would lose the image again.
+      final remoteHasData = remoteMessage.attachments.any(
+        (attachment) => attachment.data.isNotEmpty,
+      );
       final winner = _copyMessage(
         remoteMessage,
-        attachments: existing.attachments.isNotEmpty
+        attachments: remoteHasData
+            ? remoteMessage.attachments
+            : existing.attachments.isNotEmpty
             ? existing.attachments
             : remoteMessage.attachments,
       );
@@ -264,8 +274,50 @@ bool _sameMessage(ChatMessage a, ChatMessage b) =>
     a.reasoning == b.reasoning &&
     a.model == b.model &&
     a.error == b.error &&
+    _attachmentSignature(a.attachments) ==
+        _attachmentSignature(b.attachments) &&
     jsonEncode(a.toolCalls.map((call) => call.toJson()).toList()) ==
         jsonEncode(b.toolCalls.map((call) => call.toJson()).toList());
+
+/// Fills empty local attachments from an incoming record that carries data.
+///
+/// A failed blob download leaves `data` empty but keeps the remote `syncBlob`,
+/// so a later pull can deliver the same attachment again. Without this step the
+/// message content is equal and the merge would skip the attachment forever.
+bool _adoptAttachmentData(ChatMessage local, ChatMessage remote) {
+  var changed = false;
+  for (var i = 0; i < local.attachments.length; i++) {
+    final localAttachment = local.attachments[i];
+    if (localAttachment.data.isNotEmpty) continue;
+    for (final remoteAttachment in remote.attachments) {
+      if (remoteAttachment.id != localAttachment.id ||
+          remoteAttachment.data.isEmpty) {
+        continue;
+      }
+      local.attachments[i] = ChatAttachment(
+        id: localAttachment.id,
+        mimeType: remoteAttachment.mimeType.isNotEmpty
+            ? remoteAttachment.mimeType
+            : localAttachment.mimeType,
+        data: remoteAttachment.data,
+        name: remoteAttachment.name.isNotEmpty
+            ? remoteAttachment.name
+            : localAttachment.name,
+      );
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
+
+String _attachmentSignature(List<ChatAttachment> attachments) => attachments
+    .map(
+      (attachment) =>
+          '${attachment.id}|${attachment.mimeType}|${attachment.name}|'
+          '${attachment.data.length}',
+    )
+    .join('\u0000');
 
 ChatMessage _copyMessage(
   ChatMessage source, {

@@ -234,11 +234,25 @@ Uint8List _randomBytes(int length) {
 ///
 /// The relay sees only `POST /d/<device>/_e2e` and opaque lengths.
 class RelayE2eClient extends http.BaseClient {
-  RelayE2eClient(this.server, [http.Client? inner])
-    : _inner = inner ?? http.Client();
+  RelayE2eClient(
+    this.server, [
+    http.Client? inner,
+    http.Client Function()? create,
+  ]) : _inner = inner ?? (create ?? http.Client.new)(),
+       _ownsInner = inner == null;
 
   final ServerConfig server;
   final http.Client _inner;
+  final bool _ownsInner;
+
+  @override
+  void close() {
+    // BaseClient.close() is a no-op. When this wrapper created the transport
+    // it must close it; when LmClient passed its shared client, the owner
+    // closes that one.
+    if (_ownsInner) _inner.close();
+    super.close();
+  }
 
   static const Set<String> _skipHeaders = {
     'host',

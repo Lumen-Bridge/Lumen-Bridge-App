@@ -99,6 +99,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
   bool _listening = false;
   bool _syncing = false;
   bool _disposed = false;
+  Future<void>? _startingListener;
 
   bool get initialized => _initialized;
   bool get listening => _listening;
@@ -207,7 +208,17 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     }
   }
 
-  Future<void> startListener() async {
+  Future<void> startListener() {
+    final running = _startingListener;
+    if (running != null) return running;
+    final future = _startListener();
+    _startingListener = future;
+    return future.whenComplete(() {
+      if (identical(_startingListener, future)) _startingListener = null;
+    });
+  }
+
+  Future<void> _startListener() async {
     if (!enabled || _disposed) return;
     final identity = await _ensureIdentity();
     if (_server == null) {
@@ -232,6 +243,14 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
   }
 
   Future<void> stopListener() async {
+    final starting = _startingListener;
+    if (starting != null) {
+      try {
+        await starting;
+      } catch (_) {
+        // The failed start has nothing to close.
+      }
+    }
     await _discovery?.stop();
     _discovery = null;
     await _server?.close();
@@ -584,9 +603,9 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     notifyListeners();
   }
 
-  Future<void> acceptPairing(SyncPairingPrompt prompt) async {
+  Future<bool> acceptPairing(SyncPairingPrompt prompt) async {
     final session = _pairings[prompt.pairingId];
-    if (session == null || session.expired) return;
+    if (session == null || session.expired) return false;
     if (session.incoming) {
       session.hostDecision = true;
       if (session.clientConfirmed) {
@@ -598,6 +617,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       final decision = session.decision;
       if (decision != null && !decision.isCompleted) decision.complete(true);
     }
+    return true;
   }
 
   Future<void> declinePairing(SyncPairingPrompt prompt) async {

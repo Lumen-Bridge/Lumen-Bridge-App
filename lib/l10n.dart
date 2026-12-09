@@ -1388,6 +1388,7 @@ class L10n {
     'Нет relay-аккаунта': 'No relay account',
     'Не удалось получить токен relay': 'Could not get the relay token',
     'Соединение прервалось, повторяю…': 'Connection lost, retrying…',
+    'Сопряжение истекло. Повторите.': 'Pairing expired. Try again.',
     'обновлено': 'updated',
     'последняя активность:': 'last activity:',
     'только что': 'just now',

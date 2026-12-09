@@ -36,6 +36,11 @@ class RelaySyncState {
   /// Attachment ids already uploaded from this device.
   final Set<String> uploadedBlobs = {};
 
+  /// Blob ids whose download failed, with the number of attempts. The cursor
+  /// is held before the record so the next sync can retry; after a few failed
+  /// attempts the record is let through to avoid blocking the account forever.
+  final Map<String, int> blobRetries = {};
+
   Map<String, dynamic> toJson() => {
     'enabled': enabled,
     'accountId': accountId,
@@ -44,6 +49,7 @@ class RelaySyncState {
     if (lastError != null) 'lastError': lastError,
     'synced': synced,
     'uploadedBlobs': uploadedBlobs.toList(),
+    if (blobRetries.isNotEmpty) 'blobRetries': blobRetries,
   };
 
   factory RelaySyncState.fromJson(Map<String, dynamic> json) {
@@ -63,6 +69,15 @@ class RelaySyncState {
     final blobs = json['uploadedBlobs'];
     if (blobs is List) {
       state.uploadedBlobs.addAll(blobs.whereType<String>());
+    }
+    final retries = json['blobRetries'];
+    if (retries is Map) {
+      for (final entry in retries.entries) {
+        final value = (entry.value as num?)?.toInt();
+        if (value != null && value > 0) {
+          state.blobRetries[entry.key.toString()] = value;
+        }
+      }
     }
     return state;
   }

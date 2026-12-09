@@ -248,4 +248,37 @@ void main() {
       );
     },
   );
+
+  test('RelayE2eClient closes only the transport it owns', () {
+    final config = ServerConfig(
+      id: 'e2e',
+      name: 'E2E',
+      baseUrl: '',
+      relayUrl: 'https://relay.example',
+      relayDevice: 'dev',
+      relayToken: 'relay',
+      relayPublicKey: base64Encode(Uint8List(32)),
+    );
+    final owned = _TrackingClient();
+    RelayE2eClient(config, null, () => owned).close();
+    expect(owned.closed, isTrue);
+
+    final shared = _TrackingClient();
+    RelayE2eClient(config, shared).close();
+    expect(shared.closed, isFalse);
+  });
+}
+
+class _TrackingClient extends http.BaseClient {
+  bool closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      throw UnimplementedError();
+
+  @override
+  void close() {
+    closed = true;
+    super.close();
+  }
 }
