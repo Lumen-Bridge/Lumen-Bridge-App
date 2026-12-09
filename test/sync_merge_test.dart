@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/models.dart';
 import 'package:lm_chat/sync/bundle.dart';
 import 'package:lm_chat/sync/merge.dart';
+import 'package:lm_chat/sync/models.dart';
 
 ServerConfig server(String id, String url) => ServerConfig(
   id: id,
@@ -485,5 +486,144 @@ void main() {
     final copied = local.chats.single.messages.single.attachments.single;
     expect(copied.data, 'aGVsbG8=');
     expect(copied.mimeType, 'image/png');
+  });
+
+  test('empty drafts are not exported and not added from a remote bundle', () {
+    final data = AppData(
+      servers: [server('s1', 'http://192.168.1.5:1234')],
+      chats: [
+        chat(
+          id: 'real',
+          serverId: 's1',
+          messages: [message('m1', 'hello', DateTime.utc(2026, 1, 1))],
+          updatedAt: DateTime.utc(2026, 1, 1),
+        ),
+        chat(
+          id: 'draft',
+          serverId: 's1',
+          messages: const [],
+          updatedAt: DateTime.utc(2026, 1, 2),
+        ),
+      ],
+    );
+
+    final bundle = SyncBundle.fromData(
+      data,
+      deviceId: 'local',
+      deviceName: 'Local',
+    );
+    expect(bundle.chats, hasLength(1));
+    expect(bundle.chats.single['id'], 'real');
+
+    final remote = SyncBundle(
+      deviceId: 'remote',
+      deviceName: 'Remote',
+      exportedAt: DateTime.utc(2026, 1, 3),
+      servers: const [],
+      chats: [
+        SyncBundle.chatToJson(
+          chat(
+            id: 'phantom',
+            serverId: 's1',
+            messages: const [],
+            updatedAt: DateTime.utc(2026, 1, 3),
+          ),
+        ),
+      ],
+    );
+    final local = AppData(servers: [server('s1', 'http://192.168.1.5:1234')]);
+    final result = mergeSyncBundle(
+      data: local,
+      remote: remote,
+      localDeviceId: 'local',
+    );
+    expect(result.chatsAdded, 0);
+    expect(local.chats, isEmpty);
+  });
+
+  test('a remote tombstone deletes an older local chat', () {
+    final local = AppData(
+      servers: [server('s1', 'http://192.168.1.5:1234')],
+      chats: [
+        chat(
+          id: 'c1',
+          serverId: 's1',
+          messages: [message('m1', 'hello', DateTime.utc(2026, 1, 1))],
+          updatedAt: DateTime.utc(2026, 1, 1),
+        ),
+      ],
+    );
+    final remote = SyncBundle(
+      deviceId: 'remote',
+      deviceName: 'Remote',
+      exportedAt: DateTime.utc(2026, 1, 3),
+      servers: const [],
+      chats: const [],
+      tombstones: [
+        SyncTombstone(chatId: 'c1', deletedAt: DateTime.utc(2026, 1, 2)),
+      ],
+    );
+
+    final result = mergeSyncBundle(
+      data: local,
+      remote: remote,
+      localDeviceId: 'local',
+    );
+
+    expect(result.chatsDeleted, 1);
+    expect(result.deletedChatIds, contains('c1'));
+    expect(local.chats, isEmpty);
+  });
+
+  test('a local chat edited after the deletion survives the tombstone', () {
+    final local = AppData(
+      servers: [server('s1', 'http://192.168.1.5:1234')],
+      chats: [
+        chat(
+          id: 'c1',
+          serverId: 's1',
+          messages: [message('m1', 'edited', DateTime.utc(2026, 1, 3))],
+          updatedAt: DateTime.utc(2026, 1, 3),
+        ),
+      ],
+    );
+    final remote = SyncBundle(
+      deviceId: 'remote',
+      deviceName: 'Remote',
+      exportedAt: DateTime.utc(2026, 1, 3),
+      servers: const [],
+      chats: const [],
+      tombstones: [
+        SyncTombstone(chatId: 'c1', deletedAt: DateTime.utc(2026, 1, 2)),
+      ],
+    );
+
+    final result = mergeSyncBundle(
+      data: local,
+      remote: remote,
+      localDeviceId: 'local',
+    );
+
+    expect(result.chatsDeleted, 0);
+    expect(local.chats, hasLength(1));
+  });
+
+  test('tombstones survive a bundle round-trip', () {
+    final bundle = SyncBundle(
+      deviceId: 'd1',
+      deviceName: 'D1',
+      exportedAt: DateTime.utc(2026, 1, 1),
+      servers: const [],
+      chats: const [],
+      tombstones: [
+        SyncTombstone(chatId: 'c1', deletedAt: DateTime.utc(2026, 1, 2)),
+      ],
+    );
+
+    final decoded = SyncBundle.decode(bundle.encode());
+
+    expect(decoded.tombstones, hasLength(1));
+    expect(decoded.tombstones.single.chatId, 'c1');
+    expect(decoded.tombstones.single.deletedAt, DateTime.utc(2026, 1, 2));
   });
 }

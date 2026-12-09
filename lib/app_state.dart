@@ -31,6 +31,7 @@ import 'settings_store.dart';
 import 'sync/bundle.dart';
 import 'sync/crypto.dart';
 import 'sync/merge.dart';
+import 'sync/models.dart';
 import 'sync/relay_sync.dart';
 import 'sync/service.dart';
 import 'sync/store.dart';
@@ -661,19 +662,39 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (sync.enabled) unawaited(sync.startAtStartup());
   }
 
-  Future<SyncBundle> _buildSyncBundle(SyncIdentity identity) async =>
-      SyncBundle.fromData(
-        data,
-        deviceId: identity.deviceId,
-        deviceName: identity.name,
-        excludeChatIds: data.chats
-            .where((chat) => isGenerating(chat))
-            .map((chat) => chat.id)
-            .toSet(),
-      );
+  Future<SyncBundle> _buildSyncBundle(SyncIdentity identity) async {
+    final exclude = data.chats
+        .where((chat) => isGenerating(chat))
+        .map((chat) => chat.id)
+        .toSet();
+    final tombstones = <SyncTombstone>[];
+    for (final entry in sync.store.tombstones.entries) {
+      ChatSession? local;
+      for (final chat in data.chats) {
+        if (chat.id == entry.key) {
+          local = chat;
+          break;
+        }
+      }
+      if (local != null && local.updatedAt.isAfter(entry.value)) {
+        // The chat was edited after the deletion; the edit wins.
+        continue;
+      }
+      if (local != null) exclude.add(local.id);
+      tombstones.add(SyncTombstone(chatId: entry.key, deletedAt: entry.value));
+    }
+    return SyncBundle.fromData(
+      data,
+      deviceId: identity.deviceId,
+      deviceName: identity.name,
+      excludeChatIds: exclude,
+      tombstones: tombstones,
+    );
+  }
 
   Future<SyncMergeResult> _applySyncBundle(SyncBundle bundle) async {
     if (bundle.deviceId == sync.deviceId) return const SyncMergeResult();
+    await sync.rememberTombstones(bundle.tombstones);
     final result = mergeSyncBundle(
       data: data,
       remote: bundle,
@@ -683,6 +704,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           .map((chat) => chat.id)
           .toSet(),
     );
+    if (result.deletedChatIds.contains(activeChat?.id)) {
+      final available = activeChats;
+      activeChat = available.isEmpty ? null : available.first;
+      if (activeChat == null) newChat();
+    }
     if (result.changed) {
       if (result.serversAdded > 0) _bridgeApplied.clear();
       _scheduleSave();
@@ -690,7 +716,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       AppLog.instance.info(
         'Синхронизация применена',
         detail:
-            'чатов: +${result.chatsAdded} / ~${result.chatsUpdated}, '
+            'чатов: +${result.chatsAdded} / ~${result.chatsUpdated} / '
+            '-${result.chatsDeleted}, '
             'сообщений: +${result.messagesAdded} / ~${result.messagesMerged}',
       );
     }
@@ -733,6 +760,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (activeChat?.id == chatId) {
       activeChat = data.chats.isNotEmpty ? data.chats.first : null;
     }
+    unawaited(sync.recordDeletedChats([chatId]));
     notifyListeners();
   }
 

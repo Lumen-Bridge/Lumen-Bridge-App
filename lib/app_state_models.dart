@@ -10,6 +10,12 @@ bool _isOutOfMemoryError(Object error) {
       lower.contains('model_load_failed');
 }
 
+class _OomFallback {
+  const _OomFallback({required this.launch});
+
+  final LaunchSettings launch;
+}
+
 extension AppStateModels on AppState {
   // ------------------------------------------------------------- model loading
 
@@ -94,6 +100,126 @@ extension AppStateModels on AppState {
     } catch (_) {
       // The error that caused the reload failure is more useful to the user.
     }
+  }
+
+  /// A load configuration to try after an out-of-memory failure. The fallback
+  /// always moves the model off the GPU; if necessary it also shrinks the
+  /// context window.
+  int? _reducedContext(int? context, int? maxContext) {
+    final cap = maxContext != null && maxContext > 0 ? maxContext : 8192;
+    final base = context != null && context > 0 ? context : cap;
+    if (base <= 4096) return null;
+    final half = base ~/ 2;
+    if (half >= 4096) return half;
+    return cap >= 4096 ? 4096 : cap;
+  }
+
+  List<_OomFallback> _oomFallbacks(LaunchSettings current, LmModelInfo? info) {
+    final result = <_OomFallback>[];
+    if (current.gpuRatio != 0.0) {
+      result.add(_OomFallback(launch: current.copyWith(gpuRatio: 0.0)));
+    }
+    final reduced = _reducedContext(
+      current.contextLength,
+      info?.maxContextLength,
+    );
+    if (reduced != null && reduced != current.contextLength) {
+      result.add(
+        _OomFallback(
+          launch: current.copyWith(gpuRatio: 0.0, contextLength: reduced),
+        ),
+      );
+    }
+    return result;
+  }
+
+  String _oomFallbackWarning(
+    LaunchSettings original,
+    LaunchSettings applied,
+    LoadedInstance? instance,
+  ) {
+    final desired = formatContext(original.contextLength);
+    final loaded = formatContext(
+      instance?.contextLength ?? applied.contextLength,
+    );
+    if (desired != loaded) {
+      return L10n.tf(
+        'Не хватило памяти для контекста {desired}. Модель загружена на CPU '
+        'с контекстом {loaded}. Ответы могут быть медленнее; настройки можно '
+        'изменить в параметрах модели.',
+        {'desired': desired, 'loaded': loaded},
+      );
+    }
+    return L10n.t(
+      'Не хватило памяти для GPU. Модель загружена на CPU. Ответы могут быть '
+      'медленнее; настройки можно изменить в параметрах модели.',
+    );
+  }
+
+  Future<String?> _loadBridgeWithOomFallback(
+    ServerConfig server,
+    ChatSession chat,
+    LmModelInfo? info,
+  ) async {
+    final key = _bridgeKey(server, chat);
+    for (final candidate in _oomFallbacks(chat.launch, info)) {
+      try {
+        await _client.bridgeLoad(
+          server,
+          chat.model,
+          contextLength: candidate.launch.contextLength,
+          ttlSeconds: candidate.launch.ttlSeconds,
+          gpuRatio: candidate.launch.gpuRatio,
+        );
+        final after = await _client.fetchModelsInfo(server);
+        _catalog.set(server.id, after);
+        final current = _findModel(after, chat.model);
+        if (current == null || !current.isLoaded) continue;
+        _bridgeApplied[key] = _bridgeSignature(candidate.launch);
+        return _oomFallbackWarning(
+          chat.launch,
+          candidate.launch,
+          current.instance,
+        );
+      } catch (error) {
+        if (!_isOutOfMemoryError(error)) rethrow;
+      }
+    }
+    return null;
+  }
+
+  Future<String?> _loadDirectWithOomFallback(
+    ServerConfig server,
+    ChatSession chat,
+    LmModelInfo? info,
+  ) async {
+    for (final candidate in _oomFallbacks(chat.launch, info)) {
+      try {
+        await _client.loadModel(
+          server,
+          chat.model,
+          contextLength: candidate.launch.contextLength,
+          evalBatchSize: candidate.launch.evalBatchSize,
+          physicalBatchSize: candidate.launch.physicalBatchSize,
+          maxConcurrentPredictions: candidate.launch.maxConcurrentPredictions,
+          flashAttention: candidate.launch.flashAttention,
+          offloadKvCache: candidate.launch.offloadKvCache,
+          gpuRatio: candidate.launch.gpuRatio,
+        );
+        final after = await _client.fetchModelsInfo(server);
+        _catalog.set(server.id, after);
+        final current = _findModel(after, chat.model);
+        if (current == null || !current.isLoaded) continue;
+        return _oomFallbackWarning(
+          chat.launch,
+          candidate.launch,
+          current.instance,
+        );
+      } catch (error) {
+        if (!_isOutOfMemoryError(error)) rethrow;
+      }
+    }
+    return null;
   }
 
   bool _hasExplicitLaunch(LaunchSettings launch) =>
@@ -229,6 +355,19 @@ extension AppStateModels on AppState {
           } catch (_) {
             // Report the original load error below.
           }
+          if (_isOutOfMemoryError(error)) {
+            final warning = await _loadBridgeWithOomFallback(
+              server,
+              chat,
+              info,
+            );
+            if (warning != null) {
+              placeholder.status = null;
+              placeholder.notice = warning;
+              notifyListeners();
+              return;
+            }
+          }
           rethrow;
         }
         _bridgeApplied[key] = signature;
@@ -244,24 +383,37 @@ extension AppStateModels on AppState {
       }
       placeholder.status = 'Загружаю модель…';
       notifyListeners();
-      final loadResult = await _client.loadModel(
-        server,
-        chat.model,
-        contextLength: chat.launch.contextLength,
-        evalBatchSize: chat.launch.evalBatchSize,
-        physicalBatchSize: chat.launch.physicalBatchSize,
-        maxConcurrentPredictions: chat.launch.maxConcurrentPredictions,
-        flashAttention: chat.launch.flashAttention,
-        offloadKvCache: chat.launch.offloadKvCache,
-        gpuRatio: chat.launch.gpuRatio,
-      );
-      if (loadResult.gpuConfirmed == false) {
-        placeholder.notice =
-            'Передача на GPU не применилась: LM Studio использует '
-            'настройки сервера.';
+      try {
+        final loadResult = await _client.loadModel(
+          server,
+          chat.model,
+          contextLength: chat.launch.contextLength,
+          evalBatchSize: chat.launch.evalBatchSize,
+          physicalBatchSize: chat.launch.physicalBatchSize,
+          maxConcurrentPredictions: chat.launch.maxConcurrentPredictions,
+          flashAttention: chat.launch.flashAttention,
+          offloadKvCache: chat.launch.offloadKvCache,
+          gpuRatio: chat.launch.gpuRatio,
+        );
+        if (loadResult.gpuConfirmed == false) {
+          placeholder.notice =
+              'Передача на GPU не применилась: LM Studio использует '
+              'настройки сервера.';
+        }
+        placeholder.status = null;
+        _catalog.set(server.id, await _client.fetchModelsInfo(server));
+      } catch (error) {
+        if (_isOutOfMemoryError(error)) {
+          final warning = await _loadDirectWithOomFallback(server, chat, info);
+          if (warning != null) {
+            placeholder.status = null;
+            placeholder.notice = warning;
+            notifyListeners();
+            return;
+          }
+        }
+        rethrow;
       }
-      placeholder.status = null;
-      _catalog.set(server.id, await _client.fetchModelsInfo(server));
     } catch (error) {
       placeholder.status = null;
       final message = error is ApiException
@@ -381,9 +533,7 @@ extension AppStateModels on AppState {
         // A larger context than the GPU can hold is the common OOM case. If
         // the previous instance is back, report a warning instead of an
         // error: the chat can continue with the smaller context.
-        if (server.hasBridge &&
-            previous != null &&
-            _isOutOfMemoryError(error)) {
+        if (previous != null && _isOutOfMemoryError(error)) {
           try {
             final after = await _client.fetchModelsInfo(server);
             _catalog.set(server.id, after);
@@ -392,7 +542,7 @@ extension AppStateModels on AppState {
               _bridgeApplied.remove(_bridgeKey(server, chat));
               notifyListeners();
               return LaunchApplyResult(
-                viaBridge: true,
+                viaBridge: server.hasBridge,
                 warning: L10n.tf(
                   'Не хватило памяти для контекста {desired}. Модель '
                   'восстановлена с контекстом {loaded}. Уменьшите контекст '
@@ -406,6 +556,18 @@ extension AppStateModels on AppState {
             }
           } catch (_) {
             // Fall through to the original error.
+          }
+        }
+        if (_isOutOfMemoryError(error)) {
+          final warning = server.hasBridge
+              ? await _loadBridgeWithOomFallback(server, chat, info)
+              : await _loadDirectWithOomFallback(server, chat, info);
+          if (warning != null) {
+            notifyListeners();
+            return LaunchApplyResult(
+              viaBridge: server.hasBridge,
+              warning: warning,
+            );
           }
         }
         rethrow;

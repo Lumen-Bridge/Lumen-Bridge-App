@@ -1,5 +1,25 @@
 import 'dart:typed_data';
 
+/// A chat deleted on one device, kept so other devices can apply the deletion.
+class SyncTombstone {
+  const SyncTombstone({required this.chatId, required this.deletedAt});
+
+  final String chatId;
+  final DateTime deletedAt;
+
+  Map<String, dynamic> toJson() => {
+    'chatId': chatId,
+    'deletedAt': deletedAt.toIso8601String(),
+  };
+
+  factory SyncTombstone.fromJson(Map<String, dynamic> json) => SyncTombstone(
+    chatId: json['chatId']?.toString().trim() ?? '',
+    deletedAt:
+        DateTime.tryParse(json['deletedAt']?.toString() ?? '') ??
+        DateTime.fromMillisecondsSinceEpoch(0),
+  );
+}
+
 class SyncDiscoveredPeer {
   SyncDiscoveredPeer({
     required this.deviceId,
@@ -41,6 +61,7 @@ class SyncRunResult {
     this.devices = 0,
     this.chatsAdded = 0,
     this.chatsUpdated = 0,
+    this.chatsDeleted = 0,
     this.messagesAdded = 0,
     this.messagesMerged = 0,
     this.serversAdded = 0,
@@ -50,6 +71,7 @@ class SyncRunResult {
   final int devices;
   final int chatsAdded;
   final int chatsUpdated;
+  final int chatsDeleted;
   final int messagesAdded;
   final int messagesMerged;
   final int serversAdded;
@@ -61,6 +83,7 @@ class SyncRunResult {
     devices: devices + other.devices,
     chatsAdded: chatsAdded + other.chatsAdded,
     chatsUpdated: chatsUpdated + other.chatsUpdated,
+    chatsDeleted: chatsDeleted + other.chatsDeleted,
     messagesAdded: messagesAdded + other.messagesAdded,
     messagesMerged: messagesMerged + other.messagesMerged,
     serversAdded: serversAdded + other.serversAdded,
@@ -71,6 +94,7 @@ class SyncRunResult {
     final parts = <String>[];
     if (chatsAdded > 0) parts.add('+$chatsAdded чатов');
     if (chatsUpdated > 0) parts.add('~$chatsUpdated чатов');
+    if (chatsDeleted > 0) parts.add('-$chatsDeleted чатов');
     if (messagesAdded > 0) parts.add('+$messagesAdded сообщений');
     if (messagesMerged > 0) parts.add('~$messagesMerged сообщений');
     if (serversAdded > 0) parts.add('+$serversAdded серверов');

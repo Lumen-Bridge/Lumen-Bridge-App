@@ -55,6 +55,8 @@ extension AppStateChats on AppState {
 
   Future<void> start() async {
     if (activeChat != null) return;
+    final pruned = _pruneEmptyChats();
+    if (pruned.isNotEmpty) _scheduleSave();
     final available = activeChats;
     if (available.isNotEmpty) {
       activeChat = available.first;
@@ -235,8 +237,35 @@ extension AppStateChats on AppState {
     notifyListeners();
   }
 
+  /// Drops stale empty drafts on startup so a phantom "Новый чат" does not
+  /// survive every restart. Empty chats carry no messages, so nothing is lost.
+  /// If all chats are empty, the most recent one is kept.
+  List<String> _pruneEmptyChats() {
+    final hasHistory = data.chats.any((chat) => chat.messages.isNotEmpty);
+    final removed = <String>[];
+    if (hasHistory) {
+      for (final chat in data.chats) {
+        if (chat.messages.isEmpty) removed.add(chat.id);
+      }
+    } else {
+      final empties = data.chats.where((chat) => chat.messages.isEmpty).toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      for (var i = 1; i < empties.length; i++) {
+        removed.add(empties[i].id);
+      }
+    }
+    if (removed.isEmpty) return removed;
+    final ids = removed.toSet();
+    data.chats.removeWhere((chat) => ids.contains(chat.id));
+    return removed;
+  }
+
   void deleteChat(ChatSession chat) {
+    final existed = data.chats.any((c) => c.id == chat.id);
     data.chats.removeWhere((c) => c.id == chat.id);
+    if (existed && chat.messages.isNotEmpty) {
+      unawaited(sync.recordDeletedChats([chat.id]));
+    }
     if (activeChat?.id == chat.id) {
       final available = activeChats;
       activeChat = available.isEmpty ? null : available.first;
@@ -250,10 +279,17 @@ extension AppStateChats on AppState {
   int deleteChats(Iterable<ChatSession> chats) {
     final ids = {for (final chat in chats) chat.id};
     if (ids.isEmpty) return 0;
+    final existing = {for (final chat in data.chats) chat.id: chat};
     final before = data.chats.length;
     data.chats.removeWhere((chat) => ids.contains(chat.id));
     final removed = before - data.chats.length;
     if (removed == 0) return 0;
+    final removedIds = ids
+        .where((id) => existing[id]?.messages.isNotEmpty ?? false)
+        .toList(growable: false);
+    if (removedIds.isNotEmpty) {
+      unawaited(sync.recordDeletedChats(removedIds));
+    }
     if (ids.contains(activeChat?.id)) {
       final available = activeChats;
       activeChat = available.isEmpty ? null : available.first;

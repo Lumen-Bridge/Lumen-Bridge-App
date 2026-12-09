@@ -7,6 +7,8 @@ class SyncMergeResult {
   const SyncMergeResult({
     this.chatsAdded = 0,
     this.chatsUpdated = 0,
+    this.chatsDeleted = 0,
+    this.deletedChatIds = const [],
     this.messagesAdded = 0,
     this.messagesMerged = 0,
     this.serversAdded = 0,
@@ -15,6 +17,8 @@ class SyncMergeResult {
 
   final int chatsAdded;
   final int chatsUpdated;
+  final int chatsDeleted;
+  final List<String> deletedChatIds;
   final int messagesAdded;
   final int messagesMerged;
   final int serversAdded;
@@ -23,6 +27,7 @@ class SyncMergeResult {
   bool get changed =>
       chatsAdded > 0 ||
       chatsUpdated > 0 ||
+      chatsDeleted > 0 ||
       messagesAdded > 0 ||
       messagesMerged > 0 ||
       serversAdded > 0;
@@ -30,6 +35,8 @@ class SyncMergeResult {
   SyncMergeResult operator +(SyncMergeResult other) => SyncMergeResult(
     chatsAdded: chatsAdded + other.chatsAdded,
     chatsUpdated: chatsUpdated + other.chatsUpdated,
+    chatsDeleted: chatsDeleted + other.chatsDeleted,
+    deletedChatIds: [...deletedChatIds, ...other.deletedChatIds],
     messagesAdded: messagesAdded + other.messagesAdded,
     messagesMerged: messagesMerged + other.messagesMerged,
     serversAdded: serversAdded + other.serversAdded,
@@ -117,6 +124,9 @@ SyncMergeResult mergeSyncBundle({
 
     final localChat = localChats[remoteChat.id];
     if (localChat == null) {
+      // Empty drafts are local UI state. Older peers may still send them, but
+      // they must not turn into phantom chats on this device.
+      if (remoteChat.messages.isEmpty) continue;
       data.chats.add(remoteChat);
       localChats[remoteChat.id] = remoteChat;
       result = result + const SyncMergeResult(chatsAdded: 1);
@@ -137,6 +147,22 @@ SyncMergeResult mergeSyncBundle({
             messagesMerged: chatResult.messagesMerged,
           );
     }
+  }
+
+  // Apply deletions after the chat merge so a tombstone also covers a chat
+  // that arrived in the same bundle. A local edit newer than the tombstone
+  // wins, which lets an edit made after a deletion on another device survive.
+  for (final tombstone in remote.tombstones) {
+    final localChat = localChats[tombstone.chatId];
+    if (localChat == null) continue;
+    if (busyChatIds.contains(localChat.id)) continue;
+    if (localChat.messages.any((message) => message.hasPendingJob)) continue;
+    if (localChat.updatedAt.isAfter(tombstone.deletedAt)) continue;
+    data.chats.remove(localChat);
+    localChats.remove(tombstone.chatId);
+    result =
+        result +
+        SyncMergeResult(chatsDeleted: 1, deletedChatIds: [tombstone.chatId]);
   }
 
   return result;

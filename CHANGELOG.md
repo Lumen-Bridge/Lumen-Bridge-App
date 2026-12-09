@@ -15,6 +15,20 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## Unreleased
+
+### Fixed
+
+- Stale empty "New chat" drafts are dropped on startup, and empty drafts are
+  no longer exported or imported by LAN/relay sync, so they stop reappearing
+  as phantom chats.
+- A model load that runs out of memory without a previous instance now retries
+  on the CPU, and then with a smaller context, instead of failing immediately.
+  The answer reports that reduced settings were used.
+- Chat deletions are now propagated by LAN sync through persisted tombstones.
+  A chat deleted on one device is removed on the others, while a newer local
+  edit still wins over an older deletion.
+
 ## v2.5.0-FB4 — 2026-12-09
 
 ### Fixed

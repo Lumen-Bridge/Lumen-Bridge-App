@@ -6,13 +6,21 @@ import 'package:lm_chat/app_state.dart';
 import 'package:lm_chat/models.dart';
 
 class _FakeModelServer {
-  _FakeModelServer(this.server) {
+  _FakeModelServer(
+    this.server, {
+    this.initialContext = 8192,
+    this.failAbove = 8192,
+  }) : loadedContext = initialContext {
     server.listen(_handle);
   }
 
   final HttpServer server;
+  final int initialContext;
+  final int failAbove;
+  int loadedContext;
   int loadCount = 0;
   int lastLoadContext = 0;
+  String lastGpu = '';
   String jobId = '';
 
   String get url => 'http://127.0.0.1:${server.port}';
@@ -30,31 +38,36 @@ class _FakeModelServer {
               'display_name': 'Model',
               'type': 'llm',
               'max_context_length': 131072,
-              'loaded_instances': [
-                {
-                  'id': 'instance',
-                  'config': {'context_length': 8192},
-                },
-              ],
+              'loaded_instances': loadedContext > 0
+                  ? [
+                      {
+                        'id': 'instance',
+                        'config': {'context_length': loadedContext},
+                      },
+                    ]
+                  : const [],
             },
           ],
         }),
       );
     } else if (path == '/api/v1/models/unload') {
       await utf8.decoder.bind(request).join();
+      loadedContext = 0;
       response.headers.contentType = ContentType.json;
       response.write('{"status":"unloaded"}');
     } else if (path == '/bridge/load') {
       final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
       loadCount++;
       lastLoadContext = (body['context_length'] as num?)?.toInt() ?? 0;
+      lastGpu = body['gpu']?.toString() ?? '';
       response.headers.contentType = ContentType.json;
-      if (lastLoadContext > 8192) {
+      if (lastLoadContext > failAbove) {
         response.statusCode = HttpStatus.insufficientStorage;
         response.write(
           '{"ok":false,"error":"CUDA error: cudaMalloc failed: out of memory"}',
         );
       } else {
+        loadedContext = lastLoadContext;
         response.write('{"ok":true,"output":"loaded"}');
       }
     } else if (path == '/bridge/health') {
@@ -164,5 +177,75 @@ void main() {
     expect(result.warning, contains('Не хватило памяти'));
     expect(server.loadCount, 2);
     expect(server.lastLoadContext, 8192);
+  });
+
+  test('sending falls back to CPU with a smaller context on OOM', () async {
+    final server = _FakeModelServer(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      initialContext: 0,
+      failAbove: 8192,
+    );
+    final dir = await Directory.systemTemp.createTemp('lm_chat_oom_send_');
+    addTearDown(() async {
+      await server.close();
+      await dir.delete(recursive: true);
+    });
+    final state = _stateFor(server, dir);
+    addTearDown(() {
+      state.cancelPendingSaveForTest();
+      state.dispose();
+    });
+
+    final chat = ChatSession(
+      id: 'chat',
+      serverId: 'server',
+      model: 'model',
+      launch: const LaunchSettings(contextLength: 16384, gpuRatio: 1.0),
+    );
+    state.data.chats.add(chat);
+    state.activeChat = chat;
+
+    await state.send('hello');
+
+    expect(chat.messages.last.content, 'ok');
+    expect(chat.messages.last.notice, contains('CPU'));
+    expect(server.loadCount, 3);
+    expect(server.lastLoadContext, 8192);
+    expect(server.lastGpu, 'off');
+  });
+
+  test('an OOM reload without a previous instance falls back to CPU', () async {
+    final server = _FakeModelServer(
+      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      initialContext: 0,
+      failAbove: 8192,
+    );
+    final dir = await Directory.systemTemp.createTemp('lm_chat_oom_fresh_');
+    addTearDown(() async {
+      await server.close();
+      await dir.delete(recursive: true);
+    });
+    final state = _stateFor(server, dir);
+    addTearDown(() {
+      state.cancelPendingSaveForTest();
+      state.dispose();
+    });
+
+    final chat = ChatSession(
+      id: 'chat',
+      serverId: 'server',
+      model: 'model',
+      launch: const LaunchSettings(contextLength: 16384, gpuRatio: 1.0),
+    );
+    state.data.chats.add(chat);
+    state.activeChat = chat;
+
+    final result = await state.applyLaunchSettings(chat);
+
+    expect(result.error, isNull);
+    expect(result.warning, contains('CPU'));
+    expect(server.loadCount, 3);
+    expect(server.lastLoadContext, 8192);
+    expect(server.lastGpu, 'off');
   });
 }

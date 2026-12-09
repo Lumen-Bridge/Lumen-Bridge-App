@@ -172,12 +172,42 @@ void main() {
     expect(reverse.errors, isEmpty);
     expect(reverse.changes, isFalse);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('deleted chats persist as tombstones', () async {
+    final dir = await Directory.systemTemp.createTemp('lm-sync-tombstones');
+    addTearDown(() => dir.delete(recursive: true));
+
+    final store = SyncStore(directory: () async => dir);
+    final service = SyncService(
+      useDiscovery: false,
+      store: store,
+      buildBundle: (identity) async => SyncBundle(
+        deviceId: identity.deviceId,
+        deviceName: identity.name,
+        exportedAt: DateTime.utc(2026, 1, 1),
+        servers: const [],
+        chats: const [],
+      ),
+      applyBundle: (bundle) async => const SyncMergeResult(),
+    );
+    addTearDown(service.dispose);
+
+    await service.init();
+    await service.recordDeletedChats(['c1']);
+
+    expect(store.tombstones.containsKey('c1'), isTrue);
+
+    final reloaded = SyncStore(directory: () async => dir);
+    await reloaded.load();
+    expect(reloaded.tombstones['c1'], isNotNull);
+  });
 }
 
 extension on SyncRunResult {
   bool get changes =>
       chatsAdded > 0 ||
       chatsUpdated > 0 ||
+      chatsDeleted > 0 ||
       messagesAdded > 0 ||
       messagesMerged > 0 ||
       serversAdded > 0;

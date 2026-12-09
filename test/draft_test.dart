@@ -84,6 +84,48 @@ void main() {
     expect(state.data.chats, hasLength(2));
   });
 
+  test('start removes a stale empty chat when history exists', () async {
+    final state = AppState();
+    addTearDown(() {
+      state.cancelPendingSaveForTest();
+      state.dispose();
+    });
+    final draft = _chat('draft', empty: true);
+    final real = _chat('real');
+    state.data.chats
+      ..add(draft)
+      ..add(real);
+
+    await state.start();
+
+    expect(state.data.chats.map((chat) => chat.id), ['real']);
+    expect(state.activeChat?.id, 'real');
+  });
+
+  test(
+    'start keeps only the newest empty chat when there is no history',
+    () async {
+      final state = AppState();
+      addTearDown(() {
+        state.cancelPendingSaveForTest();
+        state.dispose();
+      });
+      final older = _chat('older', empty: true)
+        ..updatedAt = DateTime.utc(2026, 1, 1);
+      final newer = _chat('newer', empty: true)
+        ..updatedAt = DateTime.utc(2026, 1, 2);
+      state.data.chats
+        ..add(older)
+        ..add(newer);
+
+      await state.start();
+
+      expect(state.data.chats, hasLength(1));
+      expect(state.data.chats.single.id, 'newer');
+      expect(state.activeChat?.id, 'newer');
+    },
+  );
+
   testWidgets('the composer keeps a separate draft for each chat', (
     tester,
   ) async {

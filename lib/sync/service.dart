@@ -164,6 +164,54 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     notifyListeners();
   }
 
+  /// Remembers chats deleted on this device so peers delete them too.
+  Future<void> recordDeletedChats(
+    Iterable<String> chatIds, {
+    DateTime? at,
+  }) async {
+    if (!_initialized) return;
+    final time = at ?? DateTime.now();
+    var changed = false;
+    for (final chatId in chatIds) {
+      final id = chatId.trim();
+      if (id.isEmpty) continue;
+      final current = _store.tombstones[id];
+      if (current == null || time.isAfter(current)) {
+        _store.tombstones[id] = time;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    try {
+      await _store.saveTombstones();
+    } catch (_) {
+      // A failed write only risks an old chat reappearing after a restart.
+    }
+  }
+
+  /// Stores tombstones received from a peer so this device can forward them.
+  Future<void> rememberTombstones(Iterable<SyncTombstone> incoming) async {
+    if (!_initialized) return;
+    var changed = false;
+    for (final tombstone in incoming) {
+      final chatId = tombstone.chatId.trim();
+      if (chatId.isEmpty || tombstone.deletedAt.millisecondsSinceEpoch <= 0) {
+        continue;
+      }
+      final current = _store.tombstones[chatId];
+      if (current == null || tombstone.deletedAt.isAfter(current)) {
+        _store.tombstones[chatId] = tombstone.deletedAt;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    try {
+      await _store.saveTombstones();
+    } catch (_) {
+      // Best effort: the next sync can deliver the same tombstone again.
+    }
+  }
+
   Future<void> setEnabled(bool value) async {
     _store.settings.enabled = value;
     await _store.saveSettings();
@@ -680,6 +728,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
                 devices: 1,
                 chatsAdded: applied.chatsAdded,
                 chatsUpdated: applied.chatsUpdated,
+                chatsDeleted: applied.chatsDeleted,
                 messagesAdded: applied.messagesAdded,
                 messagesMerged: applied.messagesMerged,
                 serversAdded: applied.serversAdded,

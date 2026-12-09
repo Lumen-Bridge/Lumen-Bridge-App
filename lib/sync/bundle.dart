@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../limited_gzip.dart';
 import '../models.dart';
 import 'crypto.dart';
+import 'models.dart';
 
 /// Portable snapshot exchanged between devices.
 ///
@@ -17,6 +18,7 @@ class SyncBundle {
     required this.exportedAt,
     required this.servers,
     required this.chats,
+    this.tombstones = const [],
   });
 
   static const String kind = 'lm-chat-sync';
@@ -27,6 +29,7 @@ class SyncBundle {
   final DateTime exportedAt;
   final List<Map<String, dynamic>> servers;
   final List<Map<String, dynamic>> chats;
+  final List<SyncTombstone> tombstones;
 
   int get chatCount => chats.length;
   int get serverCount => servers.length;
@@ -40,6 +43,7 @@ class SyncBundle {
     required String deviceId,
     required String deviceName,
     Set<String> excludeChatIds = const {},
+    List<SyncTombstone> tombstones = const [],
   }) {
     final servers = <Map<String, dynamic>>[];
     for (final server in data.servers) {
@@ -49,6 +53,9 @@ class SyncBundle {
     final chats = <Map<String, dynamic>>[];
     for (final chat in data.chats) {
       if (excludeChatIds.contains(chat.id)) continue;
+      // An empty draft is device-local UI state, not history. Syncing it only
+      // creates phantom "New chat" entries on other devices.
+      if (chat.messages.isEmpty) continue;
       // A chat with a bridge job still generating is device-specific. Leave it
       // out until the answer is complete.
       if (chat.messages.any((message) => message.hasPendingJob)) continue;
@@ -60,6 +67,7 @@ class SyncBundle {
       exportedAt: DateTime.now(),
       servers: servers,
       chats: chats,
+      tombstones: tombstones,
     );
   }
 
@@ -86,6 +94,8 @@ class SyncBundle {
     'exportedAt': exportedAt.toIso8601String(),
     'servers': servers,
     'chats': chats,
+    if (tombstones.isNotEmpty)
+      'tombstones': [for (final tombstone in tombstones) tombstone.toJson()],
   };
 
   factory SyncBundle.fromJson(Map<String, dynamic> json) {
@@ -138,6 +148,21 @@ class SyncBundle {
       }
     }
 
+    final tombstones = <SyncTombstone>[];
+    final rawTombstones = json['tombstones'];
+    if (rawTombstones is List) {
+      for (final item in rawTombstones) {
+        if (item is! Map) continue;
+        final tombstone = SyncTombstone.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        if (tombstone.chatId.isNotEmpty &&
+            tombstone.deletedAt.millisecondsSinceEpoch > 0) {
+          tombstones.add(tombstone);
+        }
+      }
+    }
+
     final deviceId = json['deviceId'] as String? ?? '';
     if (deviceId.trim().isEmpty) {
       throw SyncException(
@@ -152,6 +177,7 @@ class SyncBundle {
           DateTime.fromMillisecondsSinceEpoch(0),
       servers: servers,
       chats: chats,
+      tombstones: tombstones,
     );
   }
 

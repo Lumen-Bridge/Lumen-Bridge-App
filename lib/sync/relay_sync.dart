@@ -799,6 +799,9 @@ class RelayChatSync extends ChangeNotifier {
       existing.add(chat.id);
       if (busy.contains(chat.id)) continue;
       if (chat.messages.any((message) => message.hasPendingJob)) continue;
+      // Empty drafts are device-local and must not become phantom chats on
+      // other devices.
+      if (chat.messages.isEmpty) continue;
       final updated = chat.updatedAt.millisecondsSinceEpoch;
       final previous = _store.relay.synced[chat.id] ?? 0;
       if (updated <= previous) continue;

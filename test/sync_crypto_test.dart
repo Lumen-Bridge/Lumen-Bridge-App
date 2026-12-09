@@ -75,8 +75,10 @@ void main() {
       lastPort: 12345,
     );
     store.settings.enabled = true;
+    store.tombstones['old-chat'] = DateTime.utc(2026, 1, 2);
     await store.saveSettings();
     await store.savePeers();
+    await store.saveTombstones();
 
     final reloaded = SyncStore(directory: () async => dir);
     await reloaded.load();
@@ -85,6 +87,7 @@ void main() {
     expect(reloaded.settings.enabled, isTrue);
     expect(reloaded.peers['peer']!.name, 'Peer');
     expect(reloaded.peers['peer']!.lastPort, 12345);
+    expect(reloaded.tombstones['old-chat'], DateTime.utc(2026, 1, 2));
   });
 
   test('short ids are stable and readable', () {

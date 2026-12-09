@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../secret_store.dart';
 import 'crypto.dart';
+import 'models.dart';
 
 class SyncSettings {
   SyncSettings({this.enabled = false, this.autoStart = true});
@@ -99,10 +100,15 @@ class SyncStore {
   RelaySyncState relay = RelaySyncState();
   final Map<String, SyncPeer> peers = {};
 
+  /// Deleted chats that peers must not resurrect. The value is the deletion
+  /// time; a newer local chat wins over an older tombstone.
+  final Map<String, DateTime> tombstones = {};
+
   File get _identityFile => File('${directory.path}/identity.json');
   File get _settingsFile => File('${directory.path}/settings.json');
   File get _peersFile => File('${directory.path}/peers.json');
   File get _relayFile => File('${directory.path}/relay.json');
+  File get _tombstonesFile => File('${directory.path}/tombstones.json');
 
   Future<void> load() async {
     final base =
@@ -186,6 +192,30 @@ class SyncStore {
         relay = RelaySyncState();
       }
     }
+    if (await _tombstonesFile.exists()) {
+      try {
+        final json = jsonDecode(await _tombstonesFile.readAsString());
+        final list = json is Map ? json['tombstones'] : null;
+        if (list is List) {
+          for (final item in list) {
+            if (item is! Map) continue;
+            final tombstone = SyncTombstone.fromJson(
+              Map<String, dynamic>.from(item),
+            );
+            if (tombstone.chatId.isEmpty ||
+                tombstone.deletedAt.millisecondsSinceEpoch <= 0) {
+              continue;
+            }
+            final current = tombstones[tombstone.chatId];
+            if (current == null || tombstone.deletedAt.isAfter(current)) {
+              tombstones[tombstone.chatId] = tombstone.deletedAt;
+            }
+          }
+        }
+      } catch (_) {
+        // A damaged tombstone list only risks an old chat reappearing once.
+      }
+    }
   }
 
   Future<SyncIdentity> ensureIdentity() async {
@@ -233,6 +263,18 @@ class SyncStore {
 
   Future<void> saveRelay() async {
     await _write(_relayFile, jsonEncode(relay.toJson()));
+  }
+
+  Future<void> saveTombstones() async {
+    await _write(
+      _tombstonesFile,
+      jsonEncode({
+        'tombstones': [
+          for (final entry in tombstones.entries)
+            SyncTombstone(chatId: entry.key, deletedAt: entry.value).toJson(),
+        ],
+      }),
+    );
   }
 
   static String _relayKeySecret(String accountId) =>

@@ -92,7 +92,8 @@ void main() {
 
     final result = await state.applyLaunchSettings(chat);
 
-    expect(result.error, isNotNull);
+    expect(result.error, isNull);
+    expect(result.warning, isNotNull);
     expect(loadBodies, hasLength(2));
     expect(loadBodies.first['context_length'], 8192);
     // The rollback reloads the context that was active before the failure.
