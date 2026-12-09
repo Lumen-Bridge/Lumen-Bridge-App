@@ -15,6 +15,29 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## v2.5.0-FB2 — 2026-12-09
+
+### Fixed
+
+- Relay sync survives a corrupt record, does not advance the pull cursor from a
+  push, retries a busy chat and a failed blob download, and elects the first
+  device deterministically.
+- `_resumeJob` keeps the bridge job after a network failure, saves `jobSeq`
+  periodically and coalesces UI updates.
+- Background chats no longer move the active chat's viewport or show its
+  "new messages" dot.
+- `stripAnsi` keeps ordinary bracketed text such as `[INFO]`.
+- Missing `mounted` checks in plugin/model dialogs and sync actions.
+
+### Changed
+
+- The relay sync key uses the same secure-store fallback as the history file,
+  so Linux without a keyring can sync.
+- Sidebar and update banner rebuild only on relevant changes; update progress
+  notifies at most ten times per second.
+- Generation parameters and launch settings are clamped consistently.
+- `AppState`, `home_screen` and `settings_screen` are split into smaller parts.
+
 ## v2.5.0-FB1 — 2026-12-08
 
 ### Added
