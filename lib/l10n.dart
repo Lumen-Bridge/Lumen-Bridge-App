@@ -1225,6 +1225,8 @@ class L10n {
     'Модель загружена · {context}': 'Model loaded · {context}',
     'Загружена с контекстом {loaded}, выбран {desired} — нажмите «Перезагрузить».':
         'Loaded with context {loaded}, selected {desired} — tap “Reload”.',
+    'Модель уже загружена с контекстом {loaded}, выбран {desired}. Автоперезагрузка отключена, чтобы не потерять память. Нажмите «Перезагрузить» в настройках модели, чтобы применить новый контекст.': 'The model is already loaded with {loaded}; {desired} is selected. Automatic reload is disabled to avoid losing memory. Press “Reload” in the model settings to apply the new context.',
+    'Не хватило памяти для контекста {desired}. Модель восстановлена с контекстом {loaded}. Уменьшите контекст или GPU-ratio.': 'Not enough memory for the {desired} context. The model was restored with the {loaded} context. Reduce the context or GPU ratio.',
     'Загружена · контекст {context}': 'Loaded · context {context}',
     'Не загружена · загрузится при первом сообщении или по кнопке ниже': 'Not loaded · it will load on the first message or with the button below',
     'Сохранён один ответ': 'One answer saved',

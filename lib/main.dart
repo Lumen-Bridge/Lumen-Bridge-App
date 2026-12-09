@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'app_state.dart';
+import 'app_support_migration.dart';
 import 'models.dart';
 import 'screens/home_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -16,6 +17,7 @@ import 'window_chrome.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await migrateLegacySupportDirectory();
   final state = AppState();
   await state.init();
   final updates = UpdateService();

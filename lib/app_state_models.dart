@@ -1,5 +1,15 @@
 part of 'app_state.dart';
 
+bool _isOutOfMemoryError(Object error) {
+  final text = error is ApiException ? error.message : error.toString();
+  final lower = text.toLowerCase();
+  return lower.contains('out of memory') ||
+      lower.contains('cudamalloc') ||
+      lower.contains('cuda malloc') ||
+      lower.contains('failed to allocate') ||
+      lower.contains('model_load_failed');
+}
+
 extension AppStateModels on AppState {
   // ------------------------------------------------------------- model loading
 
@@ -150,10 +160,34 @@ extension AppStateModels on AppState {
         final key = _bridgeKey(server, chat);
         final signature = _bridgeSignature(chat.launch);
         final applied = _bridgeApplied[key] == signature;
-        // An explicit GPU ratio must be enforced even if LM Studio already
-        // JIT-loaded the model with its own (usually smaller) offload.
-        final mustReload = chat.launch.gpuRatio != null;
-        if (info != null && info.isLoaded && (!mustReload || applied)) {
+        if (info != null && info.isLoaded) {
+          final loadedContext = info.instance?.contextLength;
+          final desiredContext = chat.launch.contextLength;
+          final mismatch =
+              loadedContext != null &&
+              desiredContext != null &&
+              loadedContext != desiredContext;
+          if (mismatch) {
+            // Never unload a working model on the first message after a
+            // restart: a larger context can fail with CUDA OOM and leave the
+            // chat without an answer. Applying a new launch configuration is
+            // an explicit action ("Перезагрузить" in the model settings).
+            placeholder.notice = L10n.tf(
+              'Модель уже загружена с контекстом {loaded}, выбран {desired}. '
+              'Автоперезагрузка отключена, чтобы не потерять память. '
+              'Нажмите «Перезагрузить» в настройках модели, чтобы применить '
+              'новый контекст.',
+              {
+                'loaded': formatNumber(loadedContext),
+                'desired': formatNumber(desiredContext),
+              },
+            );
+          } else if (!applied) {
+            // The loaded instance already satisfies the visible limits; do
+            // not reload just because the app restarted and lost its
+            // in-memory "already applied" marker.
+            _bridgeApplied[key] = signature;
+          }
           notifyListeners();
           return;
         }
@@ -343,6 +377,36 @@ extension AppStateModels on AppState {
         // Never leave the user with an unloaded model after a failed reload.
         if (unloaded) {
           await _restorePreviousInstance(server, chat, previous);
+        }
+        // A larger context than the GPU can hold is the common OOM case. If
+        // the previous instance is back, report a warning instead of an
+        // error: the chat can continue with the smaller context.
+        if (server.hasBridge &&
+            previous != null &&
+            _isOutOfMemoryError(error)) {
+          try {
+            final after = await _client.fetchModelsInfo(server);
+            _catalog.set(server.id, after);
+            final current = _findModel(after, chat.model);
+            if (current != null && current.isLoaded) {
+              _bridgeApplied.remove(_bridgeKey(server, chat));
+              notifyListeners();
+              return LaunchApplyResult(
+                viaBridge: true,
+                warning: L10n.tf(
+                  'Не хватило памяти для контекста {desired}. Модель '
+                  'восстановлена с контекстом {loaded}. Уменьшите контекст '
+                  'или GPU-ratio.',
+                  {
+                    'desired': formatContext(chat.launch.contextLength),
+                    'loaded': formatContext(current.instance?.contextLength),
+                  },
+                ),
+              );
+            }
+          } catch (_) {
+            // Fall through to the original error.
+          }
         }
         rethrow;
       }

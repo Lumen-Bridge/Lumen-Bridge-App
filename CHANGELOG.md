@@ -15,6 +15,20 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## v2.5.0-FB4 — 2026-12-09
+
+### Fixed
+
+- A model already loaded with a different context is no longer unloaded and
+  reloaded on the first message. The app keeps the working instance and asks
+  for an explicit "Reload" instead of risking a CUDA OOM.
+- An explicit reload that runs out of memory restores the previous context and
+  reports a warning instead of failing the answer.
+- The Windows executable now reports `Lumen Bridge` as ProductName and
+  CompanyName. The old `%APPDATA%\LM Chat\lm_chat` support directory is moved
+  to `%APPDATA%\Lumen Bridge\Lumen Bridge` on first start, so the sync identity,
+  relay state and secure storage survive the rename.
+
 ## v2.5.0-FB3 — 2026-12-09
 
 ### Fixed
