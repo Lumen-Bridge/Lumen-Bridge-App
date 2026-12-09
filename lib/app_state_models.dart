@@ -1,0 +1,399 @@
+part of 'app_state.dart';
+
+extension AppStateModels on AppState {
+  // ------------------------------------------------------------- model loading
+
+  LmModelInfo? _findModel(List<LmModelInfo> models, String key) {
+    for (final model in models) {
+      if (model.key == key) return model;
+    }
+    return null;
+  }
+
+  String _bridgeKey(ServerConfig server, ChatSession chat) =>
+      '${server.id}|${chat.model}';
+
+  String _bridgeSignature(LaunchSettings launch) => [
+    launch.contextLength ?? 'auto',
+    launch.ttlSeconds ?? 'auto',
+    launch.gpuRatio ?? 'auto',
+  ].join('|');
+
+  /// Checks that the GPU bridge is reachable and `lms` is installed.
+  Future<BridgeHealth> bridgeHealth(ServerConfig server) async {
+    try {
+      return await _client.bridgeHealth(server);
+    } catch (error) {
+      return BridgeHealth(ok: false, error: friendlyNetworkError(error));
+    }
+  }
+
+  /// Asks the bridge how much memory the current launch settings would need.
+  Future<BridgeEstimateResult> estimateLaunch(ChatSession chat) async {
+    final server = serverById(chat.serverId) ?? activeServer;
+    if (server == null || !server.hasBridge) {
+      return const BridgeEstimateResult(error: 'Мостик не настроен');
+    }
+    if (chat.model.isEmpty) {
+      return const BridgeEstimateResult(error: 'Сначала выберите модель');
+    }
+    try {
+      return await _client.bridgeEstimate(
+        server,
+        chat.model,
+        contextLength: chat.launch.contextLength,
+        gpuRatio: chat.launch.gpuRatio,
+      );
+    } catch (error) {
+      return BridgeEstimateResult(
+        error: error is ApiException
+            ? error.message
+            : friendlyNetworkError(error),
+      );
+    }
+  }
+
+  /// Best-effort restore of the configuration that was loaded before a failed
+  /// reload, so an unsuccessful "Загрузить" does not leave the server empty.
+  Future<void> _restorePreviousInstance(
+    ServerConfig server,
+    ChatSession chat,
+    LoadedInstance? previous,
+  ) async {
+    if (previous == null) return;
+    try {
+      if (server.hasBridge) {
+        await _client.bridgeLoad(
+          server,
+          chat.model,
+          contextLength: previous.contextLength,
+        );
+      } else {
+        await _client.loadModel(
+          server,
+          chat.model,
+          contextLength: previous.contextLength,
+          evalBatchSize: previous.evalBatchSize,
+          physicalBatchSize: previous.physicalBatchSize,
+          maxConcurrentPredictions: previous.parallel,
+          flashAttention: previous.flashAttention,
+          offloadKvCache: previous.offloadKvCache,
+        );
+      }
+      _catalog.set(server.id, await _client.fetchModelsInfo(server));
+    } catch (_) {
+      // The error that caused the reload failure is more useful to the user.
+    }
+  }
+
+  bool _hasExplicitLaunch(LaunchSettings launch) =>
+      launch.contextLength != null ||
+      launch.gpuRatio != null ||
+      launch.flashAttention != null ||
+      launch.offloadKvCache != null ||
+      launch.evalBatchSize != null ||
+      launch.physicalBatchSize != null ||
+      launch.maxConcurrentPredictions != null;
+
+  /// Unloads existing instances through REST, falling back to `lms unload`
+  /// when the bridge is configured and the REST call fails.
+  Future<void> _unloadInstances(
+    ServerConfig server,
+    ChatSession chat,
+    LmModelInfo? info,
+  ) async {
+    if (info == null || info.loadedInstances.isEmpty) return;
+    try {
+      for (final instance in info.loadedInstances) {
+        await _client.unloadModel(server, instance.id);
+      }
+    } catch (_) {
+      if (!server.hasBridge) rethrow;
+      await _client.bridgeUnload(server, model: chat.model);
+    }
+  }
+
+  /// Ensures the model is loaded before the first chat request. Applies the
+  /// context window and other launch settings; on old LM Studio builds without
+  /// `/api/v1` it silently falls back to server-side JIT loading.
+  Future<void> _ensureModelLoaded(
+    ServerConfig server,
+    ChatSession chat,
+    ChatMessage placeholder,
+  ) async {
+    if (!server.supportsModelManagement) return;
+    if (server.relayAccountId.isNotEmpty) {
+      await ensureRelayToken(server);
+    }
+    await resolveTransport(server);
+    await _detectProtocolIfNeeded(server);
+    if (!server.supportsNativeModels) {
+      // colibri and generic OpenAI servers have no load/unload endpoint: the
+      // model is selected when the server starts. Refresh the list so the
+      // header and context indicator stay current, then let the chat proceed.
+      try {
+        final infos = await _client.fetchModelsInfo(server);
+        _catalog.set(server.id, infos);
+      } catch (_) {
+        // The chat request itself will report an unreachable or unauthorised
+        // server with a better message than this best-effort refresh.
+      }
+      notifyListeners();
+      return;
+    }
+    try {
+      final infos = await _client.fetchModelsInfo(server);
+      _catalog.set(server.id, infos);
+      final info = _findModel(infos, chat.model);
+
+      if (server.hasBridge) {
+        final key = _bridgeKey(server, chat);
+        final signature = _bridgeSignature(chat.launch);
+        final applied = _bridgeApplied[key] == signature;
+        // An explicit GPU ratio must be enforced even if LM Studio already
+        // JIT-loaded the model with its own (usually smaller) offload.
+        final mustReload = chat.launch.gpuRatio != null;
+        if (info != null && info.isLoaded && (!mustReload || applied)) {
+          notifyListeners();
+          return;
+        }
+        placeholder.status = 'Загружаю модель на GPU через мостик…';
+        notifyListeners();
+        final previous = info?.instance;
+        var unloaded = false;
+        try {
+          await _unloadInstances(server, chat, info);
+          unloaded = true;
+          await _client.bridgeLoad(
+            server,
+            chat.model,
+            contextLength: chat.launch.contextLength,
+            ttlSeconds: chat.launch.ttlSeconds,
+            gpuRatio: chat.launch.gpuRatio,
+          );
+        } catch (error) {
+          if (unloaded) {
+            await _restorePreviousInstance(server, chat, previous);
+          }
+          try {
+            final after = await _client.fetchModelsInfo(server);
+            _catalog.set(server.id, after);
+            final current = _findModel(after, chat.model);
+            if (current != null && current.isLoaded) {
+              // The engine reported a crash but a model instance is alive and
+              // the chat can continue. Do not turn a working answer into an
+              // error message.
+              _bridgeApplied[key] = signature;
+              placeholder.status = null;
+              placeholder.notice = L10n.t(
+                'Модель загружена после сбоя движка: параметры GPU могли '
+                'не примениться.',
+              );
+              notifyListeners();
+              return;
+            }
+          } catch (_) {
+            // Report the original load error below.
+          }
+          rethrow;
+        }
+        _bridgeApplied[key] = signature;
+        placeholder.status = null;
+        _catalog.set(server.id, await _client.fetchModelsInfo(server));
+        notifyListeners();
+        return;
+      }
+
+      if (info == null || info.isLoaded) {
+        notifyListeners();
+        return;
+      }
+      placeholder.status = 'Загружаю модель…';
+      notifyListeners();
+      final loadResult = await _client.loadModel(
+        server,
+        chat.model,
+        contextLength: chat.launch.contextLength,
+        evalBatchSize: chat.launch.evalBatchSize,
+        physicalBatchSize: chat.launch.physicalBatchSize,
+        maxConcurrentPredictions: chat.launch.maxConcurrentPredictions,
+        flashAttention: chat.launch.flashAttention,
+        offloadKvCache: chat.launch.offloadKvCache,
+        gpuRatio: chat.launch.gpuRatio,
+      );
+      if (loadResult.gpuConfirmed == false) {
+        placeholder.notice =
+            'Передача на GPU не применилась: LM Studio использует '
+            'настройки сервера.';
+      }
+      placeholder.status = null;
+      _catalog.set(server.id, await _client.fetchModelsInfo(server));
+    } catch (error) {
+      placeholder.status = null;
+      final message = error is ApiException
+          ? error.message
+          : friendlyNetworkError(error);
+      AppLog.instance.warning(
+        'Не удалось подготовить модель',
+        detail: '${chat.model}: $message',
+      );
+      if (error is! ApiException) _serverOnline[server.id] = false;
+      if (server.hasBridge) {
+        placeholder.notice = 'Модель не загружена через мостик: $message';
+        statusMessage = L10n.tf(
+          'Не удалось загрузить через мостик: {message}',
+          {'message': message},
+        );
+      } else if (message.contains('404')) {
+        // Older LM Studio builds have no native model API. JIT loading still
+        // works, but the launch settings cannot be applied.
+        if (_hasExplicitLaunch(chat.launch)) {
+          placeholder.notice =
+              'LM Studio не поддерживает /api/v1: контекст и '
+              'параметры запуска не применены.';
+        }
+      } else {
+        statusMessage = L10n.tf('Не удалось подготовить модель: {message}', {
+          'message': message,
+        });
+      }
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Loads (or reloads) the chat model with the configured launch settings.
+  Future<LaunchApplyResult> applyLaunchSettings(ChatSession chat) async {
+    final server = serverById(chat.serverId) ?? activeServer;
+    if (server == null) {
+      return const LaunchApplyResult(error: 'Сервер не найден');
+    }
+    if (server.relayAccountId.isNotEmpty) {
+      await ensureRelayToken(server);
+    }
+    await resolveTransport(server);
+    await _detectProtocolIfNeeded(server);
+    if (chat.model.isEmpty) {
+      return const LaunchApplyResult(error: 'Сначала выберите модель');
+    }
+    if (!server.supportsLaunchSettings) {
+      return LaunchApplyResult(
+        error: server.isColibri
+            ? 'colibri задаёт модель и контекст при запуске `coli serve`; '
+                  'перезапустите сервер с нужными параметрами.'
+            : 'Этот сервер не поддерживает загрузку моделей через API.',
+      );
+    }
+    try {
+      final infos = await _client.fetchModelsInfo(server);
+      _catalog.set(server.id, infos);
+      final info = _findModel(infos, chat.model);
+      final previous = info?.instance;
+      var unloaded = false;
+
+      try {
+        if (server.hasBridge) {
+          await _unloadInstances(server, chat, info);
+          unloaded = true;
+          await _client.bridgeLoad(
+            server,
+            chat.model,
+            contextLength: chat.launch.contextLength,
+            ttlSeconds: chat.launch.ttlSeconds,
+            gpuRatio: chat.launch.gpuRatio,
+          );
+          _bridgeApplied[_bridgeKey(server, chat)] = _bridgeSignature(
+            chat.launch,
+          );
+          _catalog.set(server.id, await _client.fetchModelsInfo(server));
+          AppLog.instance.info(
+            'Модель загружена через мостик',
+            detail: chat.model,
+          );
+          notifyListeners();
+          return const LaunchApplyResult(viaBridge: true);
+        }
+
+        await _unloadInstances(server, chat, info);
+        unloaded = true;
+        final result = await _client.loadModel(
+          server,
+          chat.model,
+          contextLength: chat.launch.contextLength,
+          evalBatchSize: chat.launch.evalBatchSize,
+          physicalBatchSize: chat.launch.physicalBatchSize,
+          maxConcurrentPredictions: chat.launch.maxConcurrentPredictions,
+          flashAttention: chat.launch.flashAttention,
+          offloadKvCache: chat.launch.offloadKvCache,
+          gpuRatio: chat.launch.gpuRatio,
+        );
+        _catalog.set(server.id, await _client.fetchModelsInfo(server));
+        AppLog.instance.info(
+          result.warning == null
+              ? 'Модель загружена'
+              : 'Модель загружена с предупреждением',
+          detail: result.warning ?? chat.model,
+        );
+        notifyListeners();
+        return LaunchApplyResult(
+          warning: result.warning,
+          command: result.command,
+        );
+      } catch (error) {
+        // Never leave the user with an unloaded model after a failed reload.
+        if (unloaded) {
+          await _restorePreviousInstance(server, chat, previous);
+        }
+        rethrow;
+      }
+    } catch (error) {
+      final message = error is ApiException
+          ? error.message
+          : friendlyNetworkError(error);
+      AppLog.instance.error(
+        'Не удалось применить настройки запуска',
+        detail: '${chat.model}: $message',
+      );
+      if (error is! ApiException) _serverOnline[server.id] = false;
+      return LaunchApplyResult(
+        error: server.hasBridge ? 'Мостик: $message' : message,
+      );
+    }
+  }
+
+  Future<String?> unloadChatModel(ChatSession chat) async {
+    final server = serverById(chat.serverId) ?? activeServer;
+    if (server == null) return 'Сервер не найден';
+    if (chat.model.isEmpty) return 'Модель не выбрана';
+    await resolveTransport(server);
+    await _detectProtocolIfNeeded(server);
+    if (!server.supportsNativeModels) {
+      return server.isColibri
+          ? 'colibri обслуживает модель постоянно; выгрузки через API нет.'
+          : 'Этот сервер не поддерживает выгрузку моделей через API.';
+    }
+    try {
+      final infos = await _client.fetchModelsInfo(server);
+      _catalog.set(server.id, infos);
+      final info = _findModel(infos, chat.model);
+      if (info == null || !info.isLoaded) {
+        return 'Модель не загружена';
+      }
+      if (server.hasBridge) {
+        await _unloadInstances(server, chat, info);
+        _bridgeApplied.remove(_bridgeKey(server, chat));
+      } else {
+        for (final instance in info.loadedInstances) {
+          await _client.unloadModel(server, instance.id);
+        }
+      }
+      _catalog.set(server.id, await _client.fetchModelsInfo(server));
+      notifyListeners();
+      return null;
+    } catch (error) {
+      return error is ApiException
+          ? error.message
+          : friendlyNetworkError(error);
+    }
+  }
+}

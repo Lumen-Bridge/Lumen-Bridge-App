@@ -10,6 +10,7 @@ import '../sync/crypto.dart';
 import '../sync/models.dart';
 import '../sync/relay_sync.dart';
 import '../sync/service.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/relay_account_dialog.dart';
 
 class SyncScreen extends StatefulWidget {
@@ -279,9 +280,7 @@ class _SyncScreenState extends State<SyncScreen> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppSnack(context, message);
   }
 
   Future<void> _refreshAll() async {

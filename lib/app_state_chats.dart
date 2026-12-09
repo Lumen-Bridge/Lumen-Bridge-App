@@ -1,0 +1,287 @@
+part of 'app_state.dart';
+
+extension AppStateChats on AppState {
+  ChatSession newChat() {
+    final server = activeServer;
+    final models = server == null
+        ? const <LmModelInfo>[]
+        : modelsFor(server.id);
+    final firstModel = models.where((m) => m.isLlm).toList();
+    final preferred = server?.defaultModel.trim() ?? '';
+    final initialModel = server?.isExternal == true
+        ? (preferred.isNotEmpty
+              ? preferred
+              : firstModel.isNotEmpty
+              ? firstModel.first.key
+              : '')
+        : (_lastModel ??
+              (firstModel.isNotEmpty ? firstModel.first.key : preferred));
+    final chat = ChatSession(
+      id: newId(),
+      serverId: server?.id ?? '',
+      model: initialModel,
+      temperature: data.defaultTemperature,
+      topP: data.defaultTopP,
+      topK: data.defaultTopK,
+      repeatPenalty: data.defaultRepeatPenalty,
+      maxTokens: data.defaultMaxTokens,
+      systemPrompt: data.defaultSystemPrompt,
+      responseFormat: data.defaultResponseFormat,
+      launch: data.defaultLaunch,
+      sortOrder: _topSortOrder(archived: false, pinned: false),
+    );
+    data.chats.add(chat);
+    activeChat = chat;
+    _scheduleSave();
+    notifyListeners();
+    return chat;
+  }
+
+  /// Opens the composer for a new chat without collecting empty chats.
+  ///
+  /// Returns null when the active chat is already empty. Otherwise reuses an
+  /// existing empty chat, or creates a new one when none is left.
+  ChatSession? openNewChat() {
+    final current = activeChat;
+    if (current != null && current.messages.isEmpty) return null;
+    for (final chat in activeChats) {
+      if (chat.messages.isEmpty) {
+        selectChat(chat);
+        return chat;
+      }
+    }
+    return newChat();
+  }
+
+  Future<void> start() async {
+    if (activeChat != null) return;
+    final available = activeChats;
+    if (available.isNotEmpty) {
+      activeChat = available.first;
+    } else {
+      newChat();
+    }
+    notifyListeners();
+
+    final chat = activeChat;
+    final server = serverById(chat?.serverId);
+    if (chat != null && server != null && !isDisconnected) {
+      if (chat.model.isEmpty) {
+        final result = await refreshModels(server);
+        final preferred = server.defaultModel.trim();
+        final llm = result.models.where((m) => m.isLlm).toList();
+        if (chat.model.isEmpty && preferred.isNotEmpty) {
+          chat.model = preferred;
+          notifyListeners();
+        } else if (chat.model.isEmpty && llm.isNotEmpty) {
+          chat.model = llm.first.key;
+          notifyListeners();
+        }
+      } else {
+        // Needed for the context-window indicator; harmless when offline.
+        unawaited(refreshModels(server));
+      }
+    }
+  }
+
+  void selectChat(ChatSession chat) {
+    activeChat = chat;
+    if (chat.serverId.isNotEmpty && !isDisconnected) {
+      data.activeServerId = chat.serverId;
+    }
+    final server = serverById(chat.serverId);
+    if (server != null && !isDisconnected && _catalog.isStale(server.id)) {
+      unawaited(refreshModels(server));
+    }
+    notifyListeners();
+  }
+
+  /// Creates a new chat from the messages up to [from] (inclusive).
+  ///
+  /// The source chat is never mutated. Branch metadata points at the immediate
+  /// parent, so branches of branches form a flat list with a parent chain.
+  ChatSession createBranch(ChatSession source, ChatMessage from) {
+    final index = source.messages.indexWhere(
+      (message) => message.id == from.id,
+    );
+    if (index < 0) {
+      throw ArgumentError.value(from.id, 'from', 'Message is not in the chat');
+    }
+    final displayedVersion = !from.isUser ? from.displayedVersionNumber : null;
+    final messages = <ChatMessage>[];
+    for (var i = 0; i <= index; i++) {
+      final copy = ChatMessage.fromJson(source.messages[i].toJson())
+        ..jobId = null
+        ..jobServerId = null
+        ..jobSeq = 0
+        ..streaming = false
+        ..status = null;
+      if (i == index && displayedVersion != null) {
+        copy.activeVersion = displayedVersion == copy.versionCount
+            ? 0
+            : displayedVersion;
+      }
+      messages.add(copy);
+    }
+
+    final branch = ChatSession(
+      id: newId(),
+      title: L10n.tf('Ветка: {title}', {'title': source.title}),
+      serverId: source.serverId,
+      model: source.model,
+      messages: messages,
+      temperature: source.temperature,
+      topP: source.topP,
+      topK: source.topK,
+      repeatPenalty: source.repeatPenalty,
+      maxTokens: source.maxTokens,
+      systemPrompt: source.systemPrompt,
+      responseFormat: source.responseFormat,
+      launch: source.launch,
+      parentChatId: source.id,
+      branchFromMessageId: from.id,
+      branchFromVersion: displayedVersion,
+    );
+    data.chats.add(branch);
+    activeChat = branch;
+    if (source.serverId.isNotEmpty && !isDisconnected) {
+      data.activeServerId = source.serverId;
+    }
+    _scheduleSave();
+    notifyListeners();
+    AppLog.instance.info(
+      'Создана ветка',
+      detail:
+          'чат ${source.id}, сообщение ${from.id}, '
+          'вариант ${displayedVersion ?? '-'}',
+    );
+    return branch;
+  }
+
+  void renameChat(ChatSession chat, String title) {
+    chat.title = title.trim().isEmpty ? 'Новый чат' : title.trim();
+    chat.updatedAt = DateTime.now();
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void togglePinned(ChatSession chat) {
+    chat.pinned = !chat.pinned;
+    _placeAtGroupTop(chat);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Pins or unpins several chats with a single save and notification.
+  void setPinnedChats(Iterable<ChatSession> chats, bool pinned) {
+    var changed = false;
+    for (final chat in chats) {
+      if (chat.pinned == pinned) continue;
+      chat.pinned = pinned;
+      _placeAtGroupTop(chat);
+      changed = true;
+    }
+    if (!changed) return;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void archiveChat(ChatSession chat) {
+    if (chat.archived) return;
+    chat.archived = true;
+    chat.pinned = false;
+    _placeAtGroupTop(chat);
+    if (activeChat?.id == chat.id) {
+      final available = activeChats;
+      activeChat = available.isEmpty ? null : available.first;
+      if (activeChat == null) newChat();
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Archives or restores several chats at once.
+  void archiveChats(Iterable<ChatSession> chats, {bool archived = true}) {
+    final ids = <String>{};
+    var changed = false;
+    for (final chat in chats) {
+      ids.add(chat.id);
+      if (chat.archived == archived) continue;
+      chat.archived = archived;
+      if (archived) {
+        chat.pinned = false;
+      } else {
+        chat.updatedAt = DateTime.now();
+      }
+      _placeAtGroupTop(chat);
+      changed = true;
+    }
+    if (!changed) return;
+    if (archived && ids.contains(activeChat?.id)) {
+      final available = activeChats;
+      activeChat = available.isEmpty ? null : available.first;
+      if (activeChat == null) newChat();
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void unarchiveChat(ChatSession chat) {
+    if (!chat.archived) return;
+    chat.archived = false;
+    chat.updatedAt = DateTime.now();
+    _placeAtGroupTop(chat);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void deleteChat(ChatSession chat) {
+    data.chats.removeWhere((c) => c.id == chat.id);
+    if (activeChat?.id == chat.id) {
+      final available = activeChats;
+      activeChat = available.isEmpty ? null : available.first;
+      if (activeChat == null) newChat();
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Deletes several chats and returns how many were removed.
+  int deleteChats(Iterable<ChatSession> chats) {
+    final ids = {for (final chat in chats) chat.id};
+    if (ids.isEmpty) return 0;
+    final before = data.chats.length;
+    data.chats.removeWhere((chat) => ids.contains(chat.id));
+    final removed = before - data.chats.length;
+    if (removed == 0) return 0;
+    if (ids.contains(activeChat?.id)) {
+      final available = activeChats;
+      activeChat = available.isEmpty ? null : available.first;
+      if (activeChat == null) newChat();
+    }
+    _scheduleSave();
+    notifyListeners();
+    return removed;
+  }
+
+  void clearChat(ChatSession chat) {
+    chat.messages.clear();
+    chat.updatedAt = DateTime.now();
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setChatModel(ChatSession chat, String model) {
+    chat.model = model;
+    _lastModel = model;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setChatServer(ChatSession chat, ServerConfig server) {
+    chat.serverId = server.id;
+    data.activeServerId = server.id;
+    _scheduleSave();
+    notifyListeners();
+  }
+}
