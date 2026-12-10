@@ -17,6 +17,12 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+### Fixed
+
+- A tool call that never receives its result no longer spins forever. When the
+  native MCP stream closes, calls still marked running are shown as failed
+  with «Инструмент не ответил», the same way a restart already handled them.
+
 ## v2.5.0-FB6 — 2026-12-10
 
 ### Changed

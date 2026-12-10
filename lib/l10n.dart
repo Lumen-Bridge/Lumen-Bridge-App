@@ -895,6 +895,7 @@ class L10n {
     'Аргументы': 'Arguments',
     'Результат': 'Result',
     'Инструмент выполняется…': 'Tool is running…',
+    'Инструмент не ответил': 'Tool did not respond',
     'Сохранить файл': 'Save file',
     'Скачать {name}': 'Download {name}',
     'Файл сохранён: {name}': 'Saved {name}',

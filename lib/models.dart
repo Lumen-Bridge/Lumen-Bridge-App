@@ -314,6 +314,23 @@ void applyToolCallEvent(List<ToolCallRecord> calls, ToolCallEvent event) {
   }
 }
 
+/// Marks calls that never received a result as failed.
+///
+/// The native MCP stream is the only one that runs tools, and it cannot be
+/// resumed: when it closes, a call left `running` will not get its
+/// success/failure event anymore. Without this the card spins forever.
+void interruptPendingToolCalls(
+  List<ToolCallRecord> calls, {
+  String reason = 'Инструмент не ответил',
+}) {
+  for (final call in calls) {
+    if (!call.isRunning) continue;
+    call.status = ToolCallStatus.failure;
+    call.error = reason;
+    call.finishedAt = DateTime.now();
+  }
+}
+
 /// Human-readable label for a tool name reported by LM Studio. The raw name
 /// stays available in the expanded card; tools from other servers keep it as
 /// the label because the app cannot know what they do.
@@ -2156,12 +2173,7 @@ class ChatMessage {
     );
     // A tool that was running when the app was closed never finishes: mark it
     // as interrupted instead of spinning forever in the history.
-    for (final call in message.toolCalls) {
-      if (!call.isRunning) continue;
-      call.status = ToolCallStatus.failure;
-      call.error = 'Вызов прерван';
-      call.finishedAt = DateTime.now();
-    }
+    interruptPendingToolCalls(message.toolCalls);
     return message;
   }
 }

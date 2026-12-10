@@ -533,6 +533,10 @@ extension AppStateGeneration on AppState {
       final aborted = _generation.isAborted(chat.id);
       placeholder.streaming = false;
       placeholder.status = null;
+      // Tools run only on the native MCP stream, which cannot be resumed after
+      // it closes. A call still `running` here will never get its result, so
+      // mark it interrupted instead of leaving the card spinning forever.
+      interruptPendingToolCalls(placeholder.toolCalls);
       final addedContent = placeholder.content.length > contentBefore.length
           ? placeholder.content.substring(contentBefore.length)
           : '';

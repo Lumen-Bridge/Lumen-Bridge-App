@@ -154,6 +154,35 @@ void main() {
     });
   });
 
+  group('interruptPendingToolCalls', () {
+    test('fails only calls that are still running', () {
+      final done = ToolCallRecord(
+        name: 'fs_list',
+        output: 'ok',
+        status: ToolCallStatus.success,
+        finishedAt: DateTime(2026, 12, 10),
+      );
+      final calls = <ToolCallRecord>[
+        ToolCallRecord(name: 'fs_delete', arguments: '{"path":"a.txt"}'),
+        done,
+      ];
+
+      interruptPendingToolCalls(calls);
+
+      expect(calls.first.isFailure, isTrue);
+      expect(calls.first.error, 'Инструмент не ответил');
+      expect(calls.first.finishedAt, isNotNull);
+      expect(done.status, ToolCallStatus.success);
+      expect(done.error, isEmpty);
+    });
+
+    test('keeps a custom reason', () {
+      final calls = <ToolCallRecord>[ToolCallRecord(name: 'shell_run')];
+      interruptPendingToolCalls(calls, reason: 'Остановлено');
+      expect(calls.single.error, 'Остановлено');
+    });
+  });
+
   group('persistence', () {
     test('tool calls survive a JSON round trip', () {
       final message = ChatMessage(
@@ -220,7 +249,7 @@ void main() {
         'fs_list',
       ]);
       expect(restored.toolCalls.last.status, ToolCallStatus.failure);
-      expect(restored.toolCalls.last.error, 'Вызов прерван');
+      expect(restored.toolCalls.last.error, 'Инструмент не ответил');
     });
 
     test('an answer with only a tool call is not considered empty', () {
