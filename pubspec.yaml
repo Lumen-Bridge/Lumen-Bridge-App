@@ -41,7 +41,7 @@ dependencies:
   share_plus: ^13.3.1
   flutter_markdown_plus: ^1.0.12
   markdown: ^7.3.1
-  file_picker: ^13.3.2
+  file_picker: ^13.6.1
   flutter_secure_storage: ^11.2.0
   flutter_localizations:
     sdk: flutter
@@ -63,11 +63,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-
-# android_file_picker 2.2.0 fails to compile its Kotlin sources; keep the
-# version that ships with the working file_picker 13.3.x line.
-dependency_overrides:
-  android_file_picker: 2.1.5
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

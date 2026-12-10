@@ -15,6 +15,14 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## Unreleased
+
+### Changed
+
+- `file_picker` updated to 13.6.1 and the `android_file_picker` 2.1.5
+  override removed. The Android implementation now matches the version
+  required by `file_picker` (2.4.0).
+
 ## v2.5.0-FB5 — 2026-12-09
 
 ### Fixed
