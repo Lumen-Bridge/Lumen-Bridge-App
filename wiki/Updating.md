@@ -1,6 +1,6 @@
 # Обновление приложения
 
-Colib-LMChat обновляется из
+Lumen Bridge обновляется из
 [GitHub Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases).
 Отдельного магазина приложений нет.
 

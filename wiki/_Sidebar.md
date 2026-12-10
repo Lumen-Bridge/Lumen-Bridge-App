@@ -1,4 +1,4 @@
-**Colib-LMChat**
+**Lumen Bridge**
 
 - [Главная](Home.md)
 - [Installation](Installation.md)
