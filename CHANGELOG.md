@@ -17,6 +17,8 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v2.5.0-FB7 — 2026-12-10
+
 ### Fixed
 
 - A tool call that never receives its result no longer spins forever. When the
