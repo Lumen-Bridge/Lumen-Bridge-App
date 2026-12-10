@@ -896,6 +896,16 @@ class L10n {
     'Результат': 'Result',
     'Инструмент выполняется…': 'Tool is running…',
     'Инструмент не ответил': 'Tool did not respond',
+    'Подтверждение инструмента': 'Tool approval',
+    'Сервер: {name}': 'Server: {name}',
+    'Высокий риск': 'High risk',
+    'LM Studio ждёт ответа. Пока вы не решите, модель не продолжит.':
+        'LM Studio is waiting. The model will not continue until you decide.',
+    'Запретить': 'Deny',
+    'Разрешить': 'Allow',
+    'Подтверждение истекло.': 'The approval expired.',
+    'Не удалось ответить на подтверждение: {error}':
+        'Could not answer the approval: {error}',
     'Сохранить файл': 'Save file',
     'Скачать {name}': 'Download {name}',
     'Файл сохранён: {name}': 'Saved {name}',

@@ -17,6 +17,22 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v2.5.0-FB8 — 2026-12-10
+
+### Added
+
+- Tool calls that `lm-computer` holds for confirmation are now approved in the
+  app: while an MCP answer is generated, the app polls the plugin queue and
+  shows a dialog with the tool, its arguments and the risk level. «Разрешить»
+  sends the decision over the plugin REST API and the call runs; «Запретить»
+  cancels it. Without the app, the plugin keeps using its LM Studio/zenity
+  dialog.
+
+### Fixed
+
+- A tool call rejected by the user is shown as failed with the plugin's reason
+  («Denied: …») instead of a green success check.
+
 ## v2.5.0-FB7 — 2026-12-10
 
 ### Fixed

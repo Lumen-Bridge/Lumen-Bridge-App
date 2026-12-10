@@ -420,6 +420,7 @@ extension AppStateGeneration on AppState {
       },
       onJobChanged: _scheduleSave,
     );
+    _startApprovals(server);
 
     final keepAlive = data.backgroundGeneration;
     if (keepAlive) await BackgroundKeepAlive.start('Готовится ответ…');
@@ -612,6 +613,7 @@ extension AppStateGeneration on AppState {
       }
       chat.updatedAt = DateTime.now();
       _scheduleSave();
+      _stopApprovals(server.id);
       _generation.finish(chat.id);
       AppLog.instance.info(
         aborted ? 'Генерация остановлена' : 'Генерация завершена',

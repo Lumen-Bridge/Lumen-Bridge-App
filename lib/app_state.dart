@@ -23,6 +23,7 @@ import 'keep_alive.dart';
 import 'l10n.dart';
 import 'model_catalog.dart';
 import 'models.dart';
+import 'plugin_client.dart';
 import 'profile.dart';
 import 'relay_auth.dart';
 import 'secret_store.dart';
@@ -42,6 +43,7 @@ part 'app_state_chats.dart';
 part 'app_state_settings.dart';
 part 'app_state_models.dart';
 part 'app_state_generation.dart';
+part 'app_state_approvals.dart';
 
 class ModelFetchResult {
   ModelFetchResult({this.models = const [], this.error, this.warning});
@@ -224,6 +226,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// When the mixed-mode transport was last probed for a server.
   final Map<String, DateTime> _transportCheckedAt = {};
   static const Duration _transportTtl = Duration(seconds: 45);
+
+  /// Tool calls that `lm-computer` is waiting to confirm. The queue is polled
+  /// only while this app is generating an answer that can use MCP tools.
+  final StreamController<ToolApprovalRequest> _approvalController =
+      StreamController<ToolApprovalRequest>.broadcast();
+  Stream<ToolApprovalRequest> get approvalRequests =>
+      _approvalController.stream;
+  final Map<String, PluginClient> _approvalClients = {};
+  final Map<String, Timer> _approvalTimers = {};
+  final Map<String, int> _approvalActive = {};
+  final Set<String> _approvalPolling = {};
+  final Map<String, Set<String>> _approvalSeen = {};
 
   /// Access-token expiry per relay account, kept only in memory.
   final Map<String, DateTime> _relayAccessExpiry = {};
@@ -592,6 +606,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     sync.dispose();
     relaySync.dispose();
+    _stopAllApprovals();
+    _approvalController.close();
     _store.dispose();
     _generation.dispose();
     _client.close();

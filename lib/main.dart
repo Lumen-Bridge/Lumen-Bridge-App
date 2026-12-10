@@ -13,6 +13,7 @@ import 'screens/welcome_screen.dart';
 import 'sync/pairing_host.dart';
 import 'theme.dart';
 import 'updater.dart';
+import 'widgets/tool_approval_host.dart';
 import 'window_chrome.dart';
 
 Future<void> main() async {
@@ -98,7 +99,14 @@ class LmChatApp extends StatelessWidget {
               child: SyncPairingHost(
                 service: context.read<AppState>().sync,
                 navigatorKey: navigatorKey,
-                child: _TitleBarSync(child: child!),
+                child: ToolApprovalHost(
+                  requests: context.read<AppState>().approvalRequests,
+                  navigatorKey: navigatorKey,
+                  onRespond: (request, {required bool allow}) => context
+                      .read<AppState>()
+                      .respondToApproval(request, allow: allow),
+                  child: _TitleBarSync(child: child!),
+                ),
               ),
             ),
           ),

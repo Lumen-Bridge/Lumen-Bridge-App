@@ -66,6 +66,40 @@ class PluginClient {
     return PluginStatus.fromJson(_decode(response));
   }
 
+  /// Pending tool approvals reported by `lm-computer`. Older plugins answer
+  /// 404/405, so callers treat an error as "no approval screen".
+  Future<List<ToolApproval>> approvals() async {
+    _ensureConfigured();
+    final response = await _http
+        .get(server.pluginUri('api/approvals'), headers: _headers)
+        .timeout(_timeout);
+    final json = _decode(response);
+    final raw = json['approvals'];
+    final approvals = <ToolApproval>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) {
+          approvals.add(ToolApproval.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+    return approvals;
+  }
+
+  /// Answers one pending tool call. The plugin executes it only after `allow`.
+  Future<void> respondApproval(String id, {required bool allow}) async {
+    _ensureConfigured();
+    final safe = Uri.encodeComponent(id);
+    final response = await _http
+        .post(
+          server.pluginUri('api/approvals/$safe'),
+          headers: _headers,
+          body: jsonEncode({'allow': allow}),
+        )
+        .timeout(_timeout);
+    _decode(response);
+  }
+
   Future<PluginLogPage> logs({int limit = 200}) async {
     _ensureConfigured();
     final safe = limit.clamp(1, 1000);
@@ -122,6 +156,77 @@ class PluginClient {
           : error,
     );
   }
+}
+
+/// One tool call waiting for the user's decision in `lm-computer`.
+class ToolApproval {
+  const ToolApproval({
+    required this.id,
+    required this.tool,
+    required this.risk,
+    required this.summary,
+    required this.details,
+    required this.origin,
+    this.createdAt,
+    this.expiresAt,
+  });
+
+  final String id;
+  final String tool;
+
+  /// `low`, `medium` or `high` as reported by the plugin.
+  final String risk;
+
+  /// One-line description, for example `Move to trash: a.txt`.
+  final String summary;
+
+  /// Tool arguments the model wants to use.
+  final Map<String, dynamic> details;
+
+  /// `mcp`, `rest` or `native`.
+  final String origin;
+
+  final DateTime? createdAt;
+  final DateTime? expiresAt;
+
+  bool get isExpired => expiresAt != null && DateTime.now().isAfter(expiresAt!);
+
+  bool get isHighRisk => risk.toLowerCase() == 'high';
+
+  factory ToolApproval.fromJson(Map<String, dynamic> json) {
+    final details = json['details'];
+    final created = (json['createdAt'] as num?)?.toInt() ?? 0;
+    final expires = (json['expiresAt'] as num?)?.toInt() ?? 0;
+    return ToolApproval(
+      id: json['id']?.toString() ?? '',
+      tool: json['tool']?.toString() ?? '',
+      risk: json['risk']?.toString() ?? '',
+      summary: json['summary']?.toString() ?? '',
+      details: details is Map
+          ? Map<String, dynamic>.from(details)
+          : const <String, dynamic>{},
+      origin: json['origin']?.toString() ?? '',
+      createdAt: created > 0
+          ? DateTime.fromMillisecondsSinceEpoch(created)
+          : null,
+      expiresAt: expires > 0
+          ? DateTime.fromMillisecondsSinceEpoch(expires)
+          : null,
+    );
+  }
+}
+
+/// An approval together with the server that reported it.
+class ToolApprovalRequest {
+  const ToolApprovalRequest({
+    required this.serverId,
+    required this.serverName,
+    required this.approval,
+  });
+
+  final String serverId;
+  final String serverName;
+  final ToolApproval approval;
 }
 
 class PluginStatus {

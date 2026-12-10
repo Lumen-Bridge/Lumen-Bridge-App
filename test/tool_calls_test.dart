@@ -40,6 +40,25 @@ void main() {
       expect(calls.single.durationMs, isNotNull);
     });
 
+    test('a denied approval is shown as a failure', () {
+      final calls = <ToolCallRecord>[];
+      applyToolCallEvent(
+        calls,
+        const ToolCallEvent(kind: ToolCallEventKind.start, name: 'fs_delete'),
+      );
+      applyToolCallEvent(
+        calls,
+        const ToolCallEvent(
+          kind: ToolCallEventKind.success,
+          name: 'fs_delete',
+          output: '[{"type":"text","text":"Denied: Пользователь отклонил действие."}]',
+        ),
+      );
+      expect(calls.single.status, ToolCallStatus.failure);
+      expect(calls.single.error, contains('Denied'));
+      expect(calls.single.isRunning, isFalse);
+    });
+
     test('a failure without start still produces a record', () {
       final calls = <ToolCallRecord>[];
       applyToolCallEvent(

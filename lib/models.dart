@@ -302,7 +302,16 @@ void applyToolCallEvent(List<ToolCallRecord> calls, ToolCallEvent event) {
       attach(call);
       call.output = event.output;
       call.error = '';
-      call.status = ToolCallStatus.success;
+      // lm-computer reports a rejected confirmation as a successful call whose
+      // text starts with "Denied:". Treat it as a failure, so the card is red
+      // and the reason is visible next to the tool.
+      final readable = call.readableOutput.trim();
+      if (readable.toLowerCase().startsWith('denied:')) {
+        call.error = readable;
+        call.status = ToolCallStatus.failure;
+      } else {
+        call.status = ToolCallStatus.success;
+      }
       call.finishedAt = DateTime.now();
     case ToolCallEventKind.failure:
       final call = pending() ?? ToolCallRecord(name: event.name);

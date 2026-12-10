@@ -13,11 +13,13 @@ void main() {
   bool cleared = false;
   bool requireToken = true;
   bool oldPlugin = false;
+  Map<String, dynamic>? lastDecision;
 
   setUp(() async {
     lastLevel = null;
     cleared = false;
     oldPlugin = false;
+    lastDecision = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     config = ServerConfig(
       id: 's1',
@@ -55,6 +57,37 @@ void main() {
             'logFile': '/home/user/.config/lm-computer/logs/lm-computer.jsonl',
           }),
         );
+        await request.response.close();
+        return;
+      }
+      if (path == '/api/approvals' && request.method == 'GET') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'ok': true,
+            'autoAcceptUntil': 0,
+            'approvals': [
+              {
+                'id': 'a-1',
+                'tool': 'fs_delete',
+                'risk': 'high',
+                'summary': 'Move to trash: mcp-test.txt',
+                'details': {'path': 'mcp-test.txt'},
+                'origin': 'mcp',
+                'createdAt': 1763300000000,
+                'expiresAt': 1763300120000,
+              },
+            ],
+          }),
+        );
+        await request.response.close();
+        return;
+      }
+      if (path.startsWith('/api/approvals/') && request.method == 'POST') {
+        final body = await utf8.decodeStream(request);
+        lastDecision = jsonDecode(body) as Map<String, dynamic>;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write('{"ok":true}');
         await request.response.close();
         return;
       }
@@ -142,6 +175,25 @@ void main() {
     final dump = page.toJsonl();
     expect(dump, contains('"event":"tool.call"'));
     expect(dump, isNot(contains('secret content')));
+  });
+
+  test('reads and answers pending tool approvals', () async {
+    final client = PluginClient(config);
+    final pending = await client.approvals();
+    expect(pending, hasLength(1));
+    final approval = pending.single;
+    expect(approval.id, 'a-1');
+    expect(approval.tool, 'fs_delete');
+    expect(approval.isHighRisk, isTrue);
+    expect(approval.summary, contains('mcp-test.txt'));
+    expect(approval.details['path'], 'mcp-test.txt');
+    expect(approval.expiresAt, isNotNull);
+
+    await client.respondApproval('a-1', allow: true);
+    expect(lastDecision?['allow'], isTrue);
+
+    await client.respondApproval('a-1', allow: false);
+    expect(lastDecision?['allow'], isFalse);
   });
 
   test('toggles the level and clears the log', () async {
