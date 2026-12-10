@@ -247,9 +247,10 @@ relay, мостик GPU, MCP и управление загрузкой моде
 | [Безопасность](wiki/Security.md) | Модель угроз, токены, E2E, обновления |
 | [Сборка и релиз](wiki/Building.md) | Локальная сборка, CI и автоматический релиз |
 
-Документация лежит в [`wiki/`](wiki) и открывается прямо на GitHub. Если
-понадобится GitHub Wiki, страницы можно опубликовать в отдельный
-wiki-репозиторий.
+Документация лежит в [`wiki/`](wiki) и открывается прямо на GitHub.
+Опубликованная версия — в
+[GitHub Wiki](https://github.com/Lumen-Bridge/Lumen-Bridge-App/wiki). После
+правок страницы публикуются командой `python tools/publish_wiki.py`.
 
 ## Релизы
 
@@ -257,12 +258,17 @@ wiki-репозиторий.
 сборку запускает workflow этого же репозитория:
 
 ```bash
-python3 tools/release_version.py bump --base 2.5.0 --type F --area B --number 2
-# отредактируйте release-notes/v2.5.0-FB3.md
-git add -A && git commit -m "Release v2.5.0-FB3"
-git tag v2.5.0-FB3 && git push origin main --tags
-tools/release.sh v2.5.0-FB3
+python3 tools/release_version.py bump --base 2.5.0 --type F --area B --number 6
+# настройте git-идентичность под аккаунт, который делает релиз
+tools/setup_git_identity.sh
+# отредактируйте release-notes/v2.5.0-FB6.md
+git add -A && git commit -m "Release v2.5.0-FB6"
+git tag v2.5.0-FB6 && git push origin main --tags
+tools/release.sh v2.5.0-FB6
 ```
+
+Release workflow проверяет автора тега: если коммит подписан `Meis100n`, а
+релиз запущен другим аккаунтом, публикация отклоняется.
 
 CI собирает подписанный APK, официальный `lm-chat-universal.apk`, Windows
 `setup.exe` и portable zip, Linux-архив, `SHA256SUMS` и `update.json`.

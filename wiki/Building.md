@@ -41,19 +41,24 @@ v2.5.0-FC1
 
 ```bash
 python3 tools/release_version.py bump \
-  --base 2.5.0 --type F --area B --number 2
-python3 tools/release_version.py check v2.5.0-FB2
+  --base 2.5.0 --type F --area B --number 6
+python3 tools/release_version.py check v2.5.0-FB6
 ```
 
 `bump` обновляет `pubspec.yaml`, `lib/app_version.dart`, `VERSION` и
 увеличивает Android build number. Затем:
 
 ```bash
+tools/setup_git_identity.sh
 git add -A
-git commit -m "Release v2.5.0-FB2"
-git tag v2.5.0-FB2
+git commit -m "Release v2.5.0-FB6"
+git tag v2.5.0-FB6
 git push origin main --tags
 ```
+
+`tools/setup_git_identity.sh` ставит имя и почту аккаунта, под которым
+выполнен вход в `gh`. Release workflow и проверка attribution отклоняют
+тег, если автор коммита — `Meis100n`, а релиз запустил другой аккаунт.
 
 Тег и команда `tools/release.sh <тег>` запускают workflow **Release** в том же
 репозитории [Lumen-Bridge-App](https://github.com/Lumen-Bridge/Lumen-Bridge-App).
