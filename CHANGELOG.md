@@ -17,11 +17,18 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v2.5.0-FB6 — 2026-12-10
+
 ### Changed
 
 - `file_picker` updated to 13.6.1 and the `android_file_picker` 2.1.5
   override removed. The Android implementation now matches the version
   required by `file_picker` (2.4.0).
+
+### Verified
+
+- Attaching an image, exporting a profile with `saveFile` and importing it
+  with `pickFile` were checked on Android 16 with the 13.6.1 build.
 
 ## v2.5.0-FB5 — 2026-12-09
 
