@@ -46,10 +46,10 @@ void main() {
       host: '0.0.0.0',
       port: 8000,
       apiKey: 'secret',
-      extraArgs: '--allowed-host 192.168.1.136',
+      extraArgs: '--allowed-host 192.168.1.50',
     );
     expect(args.where((arg) => arg == '--allowed-host'), hasLength(1));
-    expect(args, contains('192.168.1.136'));
+    expect(args, contains('192.168.1.50'));
     expect(args, isNot(contains('*')));
   });
 

@@ -147,7 +147,7 @@ coli serve --model /path/to/model --host 0.0.0.0 --port 8000 --api-key secret
 В официальном APK адрес остаётся тем же:
 
 ```
-http://192.168.1.136:8000
+http://192.168.1.50:8000
 ```
 
 После переподключения или обновления списка моделей появляются все модели из
@@ -259,7 +259,7 @@ BindReadOnlyPaths=%h/.local/state/lm-chat/hosts:/etc/hosts
 
 ```bash
 cp /etc/hosts ~/.local/state/lm-chat/hosts
-echo '177.202.74.133 ai-colib.shorkey.ru' >> ~/.local/state/lm-chat/hosts
+echo '203.0.113.10 relay.example.com' >> ~/.local/state/lm-chat/hosts
 systemctl --user restart lm-relay-agent.service
 ```
 
