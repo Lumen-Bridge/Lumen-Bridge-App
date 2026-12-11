@@ -626,6 +626,10 @@ Future<void> _importProfile(BuildContext context) async {
       L10n.tf('обновлено серверов: {count}', {'count': result.serversUpdated}),
     if (result.templates > 0)
       L10n.tf('промптов: {count}', {'count': result.templates}),
+    if (result.relaysReset > 0)
+      L10n.tf('relay: требуется повторная авторизация: {count}', {
+        'count': result.relaysReset,
+      }),
   ];
   final message =
       result.error ??

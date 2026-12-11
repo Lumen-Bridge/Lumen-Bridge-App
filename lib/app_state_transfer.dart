@@ -768,6 +768,7 @@ extension AppStateTransfer on AppState {
     try {
       var serversAdded = 0;
       var serversUpdated = 0;
+      var relaysReset = 0;
       var secretsChanged = false;
       if (options.servers) {
         for (final incoming in profile.servers) {
@@ -894,8 +895,17 @@ extension AppStateTransfer on AppState {
           }
           if (existing.relayUrl != incoming.relayUrl ||
               existing.relayDevice != incoming.relayDevice) {
+            final sameIdentity = existing.sameRelayIdentity(incoming);
             existing.relayUrl = incoming.relayUrl;
             existing.relayDevice = incoming.relayDevice;
+            if (!sameIdentity) {
+              // The relay token, account link and pinned key belong to the
+              // address that came from the file. Never keep them for a new
+              // origin or device: the profile author could read the token.
+              existing.clearRelayIdentity();
+              relaysReset++;
+              secretsChanged = true;
+            }
             changed = true;
           }
           if (changed) {
@@ -973,6 +983,7 @@ extension AppStateTransfer on AppState {
         serversAdded: serversAdded,
         serversUpdated: serversUpdated,
         templates: templates,
+        relaysReset: relaysReset,
       );
     } catch (error) {
       AppLog.instance.error('Не удалось применить профиль', detail: '$error');

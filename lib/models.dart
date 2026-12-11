@@ -745,6 +745,30 @@ class ServerConfig {
     return {'X-Relay-Token': token};
   }
 
+  /// True when [other] points at the same relay origin and device.
+  ///
+  /// The origin is compared without a trailing slash or case differences; a
+  /// whitespace-only device id is treated as empty.
+  bool sameRelayIdentity(ServerConfig other) =>
+      normalizedRelay.toLowerCase() == other.normalizedRelay.toLowerCase() &&
+      relayDevice.trim() == other.relayDevice.trim();
+
+  /// Drops every credential that belongs to the current relay identity.
+  ///
+  /// A relay token, the account link that can reissue it and the pinned E2E
+  /// key all belong to a specific origin/device. Keep them while pointing the
+  /// server at an address from an imported profile and the next request sends
+  /// the old secret to a host controlled by the profile author.
+  void clearRelayIdentity() {
+    relayToken = '';
+    relayAccountId = '';
+    relayE2e = false;
+    relayPublicKey = '';
+    relayAccess = 'manual';
+    relayOwner = '';
+    relayAccessLost = false;
+  }
+
   /// True when the relay transport must be wrapped in E2E encryption.
   bool get hasRelayE2e =>
       usesRelay && relayE2e && relayPublicKey.trim().isNotEmpty;

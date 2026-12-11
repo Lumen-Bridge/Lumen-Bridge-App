@@ -17,6 +17,23 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v2.5.0-SR1 — 2026-12-11
+
+### Security
+
+- Importing a profile no longer keeps the existing relay token, account link
+  or pinned E2E key when the profile points the server at another relay origin
+  or device. Before, a tampered profile could redirect `X-Relay-Token` to a
+  host controlled by its author, and the next account refresh delivered a
+  fresh token to the same address.
+- A relay account refresh now issues a token only to servers whose relay
+  origin matches the account URL. A stale or hand-edited account link can no
+  longer send a fresh token to a different origin.
+- On startup the app drops credentials of servers whose saved account link no
+  longer matches the relay origin, repairing state left by an earlier import.
+- Editing the relay address in the server dialog by the same rule unlinks the
+  account and asks for a token for the new address.
+
 ## v2.5.0-FB9 — 2026-12-11
 
 ### Fixed

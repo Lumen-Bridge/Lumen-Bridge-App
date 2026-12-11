@@ -41,6 +41,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   late ServerConnectionMode _mode;
   late bool _colibriAskOnStart;
   late bool _relayE2e;
+  late String _relayAccountId;
 
   /// Bridge address stored with the server. When the bridge is enabled from
   /// this dialog, it is derived from the server address; for existing servers
@@ -79,6 +80,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
       text: widget.server?.relayDevice ?? '',
     );
     _relayToken = TextEditingController(text: widget.server?.relayToken ?? '');
+    _relayAccountId = widget.server?.relayAccountId ?? '';
     final existing = widget.server;
     _mode = existing == null || !existing.hasRelay
         ? ServerConnectionMode.local
@@ -281,7 +283,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     relayToken: _external ? '' : _relayToken.text.trim(),
     relayE2e: _external ? false : true,
     relayPublicKey: _external ? '' : _relayPublicKey.text.trim(),
-    relayAccountId: _external ? '' : (widget.server?.relayAccountId ?? ''),
+    relayAccountId: _external ? '' : _relayAccountId,
     connectionMode: _external ? ServerConnectionMode.local : _mode,
     colibriCommand: _colibriCommand.text.trim().isEmpty
         ? 'coli'
@@ -296,7 +298,48 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     colibriAskOnStart: _colibriAskOnStart,
   );
 
+  static String _normalizedRelayUrl(String value) {
+    var result = value.trim();
+    if (result.isEmpty) return '';
+    if (!result.contains('://')) result = 'https://$result';
+    while (result.endsWith('/')) {
+      result = result.substring(0, result.length - 1);
+    }
+    return result.toLowerCase();
+  }
+
   void _save() {
+    final original = widget.server;
+    if (original != null && !_external) {
+      final sameRelay =
+          original.normalizedRelay.toLowerCase() ==
+          _normalizedRelayUrl(_relayUrl.text);
+      final sameDevice =
+          original.relayDevice.trim() == _relayDevice.text.trim();
+      if (!sameRelay || !sameDevice) {
+        final hadSecret =
+            original.relayToken.trim().isNotEmpty ||
+            original.relayAccountId.trim().isNotEmpty;
+        final tokenUnchanged =
+            _relayToken.text.trim() == original.relayToken.trim();
+        final keyUnchanged =
+            _relayPublicKey.text.trim() == original.relayPublicKey.trim();
+        // The account link can reissue the token for whatever address is in
+        // the field, and the pinned key belongs to the old device.
+        _relayAccountId = '';
+        if (!sameDevice && keyUnchanged) _relayPublicKey.clear();
+        if (!sameRelay && hadSecret && tokenUnchanged) {
+          _relayToken.clear();
+          setState(() {
+            _testOk = false;
+            _testMessage = L10n.t(
+              'Relay изменился. Укажите новый токен для этого адреса.',
+            );
+          });
+          return;
+        }
+      }
+    }
     final server = _build();
     final addressError = server.addressError;
     if ((_external || _mode == ServerConnectionMode.local) &&

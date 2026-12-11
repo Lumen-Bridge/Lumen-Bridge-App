@@ -289,6 +289,7 @@ class ProfileImportResult {
     this.serversAdded = 0,
     this.serversUpdated = 0,
     this.templates = 0,
+    this.relaysReset = 0,
     this.cancelled = false,
     this.error,
   });
@@ -296,6 +297,10 @@ class ProfileImportResult {
   final int serversAdded;
   final int serversUpdated;
   final int templates;
+
+  /// Servers whose relay address or device changed, so their token, account
+  /// link and pinned key were dropped. The user must authorize again.
+  final int relaysReset;
   final bool cancelled;
   final String? error;
 

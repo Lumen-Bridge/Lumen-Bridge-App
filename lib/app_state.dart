@@ -654,6 +654,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> init() async {
     await _store.load();
+    sanitizeRelayLinks();
     try {
       await sync.init();
     } catch (error) {

@@ -811,6 +811,10 @@ class L10n {
     'Профиль применён': 'Profile applied',
     'новых серверов: {count}': 'new servers: {count}',
     'обновлено серверов: {count}': 'servers updated: {count}',
+    'relay: требуется повторная авторизация: {count}':
+        'relay re-authorization required: {count}',
+    'Relay изменился. Укажите новый токен для этого адреса.':
+        'The relay changed. Enter a new token for this address.',
     'Горячие клавиши': 'Keyboard shortcuts',
     'Поиск по чатам': 'Search chats',
     'Остановить ответ': 'Stop answer',

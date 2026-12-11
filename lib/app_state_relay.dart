@@ -1,6 +1,33 @@
 part of 'app_state.dart';
 
 extension AppStateRelay on AppState {
+  /// Drops relay credentials whose account link no longer matches the origin.
+  ///
+  /// Older builds kept the token and account id when a profile changed the
+  /// relay address. Run this after loading the data so such a server cannot
+  /// send a leftover token to the address from the file.
+  void sanitizeRelayLinks() {
+    var changed = false;
+    for (final server in data.servers) {
+      final accountId = server.relayAccountId.trim();
+      if (accountId.isEmpty) continue;
+      final matches = data.relayAccounts.any(
+        (account) =>
+            account.id == accountId &&
+            account.normalizedUrl.toLowerCase() ==
+                server.normalizedRelay.toLowerCase(),
+      );
+      if (!matches) {
+        server.clearRelayIdentity();
+        changed = true;
+      }
+    }
+    if (changed) {
+      _store.markSecretsDirty();
+      _scheduleSave();
+    }
+  }
+
   Future<RelayAccountResult> addRelayAccount({
     required String url,
     required String username,
@@ -101,8 +128,10 @@ extension AppStateRelay on AppState {
       );
       _relayAccessExpiry[account.id] = session.accessExpiresAt;
       _relaySyncTokens[account.id] = session.accessToken;
+      final accountRelay = account.normalizedUrl.toLowerCase();
       for (final server in data.servers) {
-        if (server.relayAccountId == account.id) {
+        if (server.relayAccountId == account.id &&
+            server.normalizedRelay.toLowerCase() == accountRelay) {
           server.relayToken = session.accessToken;
         }
       }
@@ -170,6 +199,13 @@ extension AppStateRelay on AppState {
         .where((item) => item.id == accountId)
         .toList();
     if (account.isEmpty) return true;
+    // An account id alone is not enough: the link is only valid while the
+    // server points at the same relay origin. Otherwise a profile could move
+    // the address and wait for the next refresh to receive a fresh token.
+    if (server.normalizedRelay.toLowerCase() !=
+        account.first.normalizedUrl.toLowerCase()) {
+      return true;
+    }
     final expiry = _relayAccessExpiry[accountId];
     if (server.relayToken.trim().isNotEmpty &&
         expiry != null &&

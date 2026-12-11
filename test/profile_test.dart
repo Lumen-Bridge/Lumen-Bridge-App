@@ -240,6 +240,185 @@ void main() {
     expect(server.bridgeToken, isEmpty);
   });
 
+  test('changing a relay origin drops its token and account link', () {
+    final state = AppState();
+    addTearDown(state.dispose);
+    state.data.servers.add(
+      ServerConfig(
+        id: 's1',
+        name: 'PC',
+        baseUrl: '192.168.1.5:1234',
+        relayUrl: 'https://relay.example',
+        relayDevice: 'pc-1',
+        relayToken: 'relay-secret',
+        relayAccountId: 'acc-1',
+        relayPublicKey: 'old-key',
+        relayE2e: true,
+        connectionMode: ServerConnectionMode.relay,
+      ),
+    );
+
+    final profile = AppProfile(
+      servers: [
+        ServerConfig(
+          id: 's1',
+          name: 'PC',
+          baseUrl: '192.168.1.5:1234',
+          relayUrl: 'https://evil.example',
+          relayDevice: 'pc-1',
+          connectionMode: ServerConnectionMode.relay,
+        ),
+      ],
+      promptTemplates: const [],
+      themeMode: AppThemeMode.dark,
+      appLanguage: AppLanguage.ru,
+      fontFamily: AppFontFamily.system,
+      fontScale: 1,
+      defaultTemperature: 0.7,
+      defaultTopP: 0.95,
+      defaultMaxTokens: -1,
+      defaultSystemPrompt: '',
+      defaultResponseFormat: const ResponseFormat(),
+      defaultLaunch: const LaunchSettings(),
+    );
+    final preview = state.parseProfileJson(jsonEncode(profile.toJson()));
+    final result = state.importProfile(
+      preview,
+      options: const ProfileImportOptions(
+        generation: false,
+        appearance: false,
+        prompts: false,
+      ),
+    );
+
+    expect(result.ok, isTrue);
+    expect(result.relaysReset, 1);
+    final server = state.data.servers.single;
+    expect(server.relayUrl, 'https://evil.example');
+    expect(server.relayToken, isEmpty);
+    expect(server.relayAccountId, isEmpty);
+    expect(server.relayE2e, isFalse);
+    expect(server.relayPublicKey, isEmpty);
+    expect(server.relayAccess, 'manual');
+  });
+
+  test('changing only the relay device also resets credentials', () {
+    final state = AppState();
+    addTearDown(state.dispose);
+    state.data.servers.add(
+      ServerConfig(
+        id: 's1',
+        name: 'PC',
+        baseUrl: '192.168.1.5:1234',
+        relayUrl: 'https://relay.example',
+        relayDevice: 'pc-1',
+        relayToken: 'relay-secret',
+        relayAccountId: 'acc-1',
+        relayPublicKey: 'old-key',
+        relayE2e: true,
+        connectionMode: ServerConnectionMode.relay,
+      ),
+    );
+
+    final profile = AppProfile(
+      servers: [
+        ServerConfig(
+          id: 's1',
+          name: 'PC',
+          baseUrl: '192.168.1.5:1234',
+          relayUrl: 'https://relay.example/',
+          relayDevice: 'pc-2',
+          connectionMode: ServerConnectionMode.relay,
+        ),
+      ],
+      promptTemplates: const [],
+      themeMode: AppThemeMode.dark,
+      appLanguage: AppLanguage.ru,
+      fontFamily: AppFontFamily.system,
+      fontScale: 1,
+      defaultTemperature: 0.7,
+      defaultTopP: 0.95,
+      defaultMaxTokens: -1,
+      defaultSystemPrompt: '',
+      defaultResponseFormat: const ResponseFormat(),
+      defaultLaunch: const LaunchSettings(),
+    );
+    final result = state.importProfile(
+      state.parseProfileJson(jsonEncode(profile.toJson())),
+      options: const ProfileImportOptions(
+        generation: false,
+        appearance: false,
+        prompts: false,
+      ),
+    );
+
+    expect(result.ok, isTrue);
+    expect(result.relaysReset, 1);
+    final server = state.data.servers.single;
+    expect(server.relayDevice, 'pc-2');
+    expect(server.relayToken, isEmpty);
+    expect(server.relayAccountId, isEmpty);
+    expect(server.relayPublicKey, isEmpty);
+  });
+
+  test('the same relay identity keeps the local credentials', () {
+    final state = AppState();
+    addTearDown(state.dispose);
+    state.data.servers.add(
+      ServerConfig(
+        id: 's1',
+        name: 'PC',
+        baseUrl: '192.168.1.5:1234',
+        relayUrl: 'https://relay.example',
+        relayDevice: 'pc-1',
+        relayToken: 'relay-secret',
+        relayAccountId: 'acc-1',
+        relayPublicKey: 'old-key',
+        relayE2e: true,
+        connectionMode: ServerConnectionMode.relay,
+      ),
+    );
+
+    final profile = AppProfile(
+      servers: [
+        ServerConfig(
+          id: 's1',
+          name: 'PC',
+          baseUrl: '192.168.1.5:1234',
+          relayUrl: 'https://relay.example/',
+          relayDevice: 'pc-1',
+          connectionMode: ServerConnectionMode.relay,
+        ),
+      ],
+      promptTemplates: const [],
+      themeMode: AppThemeMode.dark,
+      appLanguage: AppLanguage.ru,
+      fontFamily: AppFontFamily.system,
+      fontScale: 1,
+      defaultTemperature: 0.7,
+      defaultTopP: 0.95,
+      defaultMaxTokens: -1,
+      defaultSystemPrompt: '',
+      defaultResponseFormat: const ResponseFormat(),
+      defaultLaunch: const LaunchSettings(),
+    );
+    final result = state.importProfile(
+      state.parseProfileJson(jsonEncode(profile.toJson())),
+      options: const ProfileImportOptions(
+        generation: false,
+        appearance: false,
+        prompts: false,
+      ),
+    );
+
+    expect(result.ok, isTrue);
+    expect(result.relaysReset, 0);
+    final server = state.data.servers.single;
+    expect(server.relayToken, 'relay-secret');
+    expect(server.relayAccountId, 'acc-1');
+    expect(server.relayPublicKey, 'old-key');
+  });
+
   test('import can skip a section and requires at least one', () {
     final state = AppState();
     addTearDown(state.dispose);

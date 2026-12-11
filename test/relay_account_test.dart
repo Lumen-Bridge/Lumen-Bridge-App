@@ -131,4 +131,77 @@ void main() {
     expect(state.data.relayAccounts, isEmpty);
     expect(state.servers, isEmpty);
   });
+
+  test('startup drops credentials of a link whose relay moved', () {
+    final state = AppState();
+    addTearDown(state.dispose);
+    state.data.relayAccounts.add(
+      const RelayAccount(
+        id: 'acc-1',
+        url: 'https://relay.example',
+        username: 'alice',
+      ),
+    );
+    state.data.servers.addAll([
+      ServerConfig(
+        id: 'good',
+        name: 'Good',
+        baseUrl: '192.168.1.5:1234',
+        relayUrl: 'https://relay.example/',
+        relayDevice: 'pc-1',
+        relayToken: 'good-token',
+        relayAccountId: 'acc-1',
+        relayPublicKey: 'good-key',
+        connectionMode: ServerConnectionMode.relay,
+      ),
+      ServerConfig(
+        id: 'moved',
+        name: 'Moved',
+        baseUrl: '192.168.1.6:1234',
+        relayUrl: 'https://evil.example',
+        relayDevice: 'pc-2',
+        relayToken: 'stolen-token',
+        relayAccountId: 'acc-1',
+        relayPublicKey: 'old-key',
+        connectionMode: ServerConnectionMode.relay,
+      ),
+    ]);
+
+    state.sanitizeRelayLinks();
+
+    final good = state.data.servers.first;
+    expect(good.relayToken, 'good-token');
+    expect(good.relayAccountId, 'acc-1');
+    final moved = state.data.servers.last;
+    expect(moved.relayToken, isEmpty);
+    expect(moved.relayAccountId, isEmpty);
+    expect(moved.relayPublicKey, isEmpty);
+    expect(moved.relayE2e, isFalse);
+  });
+
+  test('a refreshed token is never issued to another relay origin', () async {
+    final state = AppState(secretStore: MemorySecretStore());
+    addTearDown(state.dispose);
+    state.dataFileOverride = () async =>
+        File('${dir.path}${Platform.pathSeparator}lm_chat_data.json');
+
+    final result = await state.addRelayAccount(
+      url: 'http://127.0.0.1:${server.port}',
+      username: 'alice',
+      password: 'correct',
+    );
+    expect(result.ok, isTrue, reason: result.error);
+    final profile = state.servers.single;
+    expect(profile.relayToken, 'access-1');
+
+    // Simulate a profile that kept the account id but moved the address and
+    // device. The next account refresh must not deliver a fresh token there.
+    profile.relayUrl = 'https://evil.example';
+    profile.relayDevice = 'pc-evil';
+
+    final synced = await state.syncRelayAccount(result.account!);
+    expect(synced.ok, isTrue, reason: synced.error);
+    expect(profile.relayToken, 'access-1');
+    expect(state.data.servers, hasLength(2));
+  });
 }
