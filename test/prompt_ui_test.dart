@@ -47,6 +47,42 @@ void main() {
 
     expect(selected, custom);
   });
+
+  testWidgets('prompt preview applies the template to the active chat', (
+    tester,
+  ) async {
+    final state = AppState();
+    addTearDown(state.dispose);
+    final chat = ChatSession(id: 'chat', serverId: 'server');
+    state.data.chats.add(chat);
+    state.activeChat = chat;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showPromptLibrary(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Кратко и по делу'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('В текущий чат'));
+    await tester.pumpAndSettle();
+    // Let the confirmation SnackBar's timer expire before the test ends.
+    await tester.pump(const Duration(seconds: 5));
+
+    expect(chat.systemPrompt, contains('Отвечай кратко и по существу.'));
+  });
 }
 
 Future<void> _pumpLibrary(

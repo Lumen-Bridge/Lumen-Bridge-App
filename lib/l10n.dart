@@ -669,6 +669,10 @@ class L10n {
     'Очистить историю': 'Clear history',
     'Промпты': 'Prompts',
     'Библиотека промптов': 'Prompt library',
+    'В текущий чат': 'Use in this chat',
+    'Промпт скопирован': 'Prompt copied',
+    'Промпт применён к текущему чату': 'Prompt applied to this chat',
+    'Промпт сохранён по умолчанию': 'Prompt saved as default',
     'Встроенные шаблоны системного промпта и свои':
         'Built-in and custom system prompt templates',
     'Профиль настроек': 'Settings profile',

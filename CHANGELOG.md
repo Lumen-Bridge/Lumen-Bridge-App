@@ -17,6 +17,17 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v2.5.0-FB9 — 2026-12-11
+
+### Fixed
+
+- HTTP is accepted for a bare LAN hostname (`colibri-pc`), `.lan`,
+  `.home.arpa`, `.internal` and Tailscale MagicDNS (`*.ts.net`). Before, the
+  app rejected `http://colibri-pc:8000` with the “HTTP is allowed only on the
+  local network” error even though the address was local.
+- A prompt template opened from Settings can now be copied, applied to the
+  active chat or saved as the default. Previously it could only be previewed.
+
 ## v2.5.0-FB8 — 2026-12-10
 
 ### Added

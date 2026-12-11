@@ -52,20 +52,25 @@ void main() {
     );
   });
 
-  test('a single-label hostname is not assumed to be local', () {
-    final server = ServerConfig(
-      id: 'dns',
-      name: 'DNS',
-      baseUrl: 'http://ubuntu:1234',
-    );
-    expect(server.securityError, isNotNull);
+  test('LAN hostnames are accepted over HTTP', () {
+    for (final address in const [
+      'http://ubuntu:1234',
+      'http://colibri-pc:8000',
+      'http://ubuntu.local:1234',
+      'http://colibri-pc.lan:8000',
+      'http://colibri-pc.home.arpa:8000',
+      'http://colibri-pc.tail1234.ts.net:8000',
+    ]) {
+      final server = ServerConfig(id: address, name: 'LAN', baseUrl: address);
+      expect(server.securityError, isNull, reason: address);
+    }
     expect(
       ServerConfig(
-        id: 'mdns',
-        name: 'mDNS',
-        baseUrl: 'http://ubuntu.local:1234',
+        id: 'public',
+        name: 'Public',
+        baseUrl: 'http://ubuntu.example.com:1234',
       ).securityError,
-      isNull,
+      isNotNull,
     );
   });
 

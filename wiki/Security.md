@@ -25,8 +25,9 @@ LM Studio по умолчанию работает по HTTP, поэтому ч�
 - `usesCleartextTraffic="true"` остаётся включённым, потому что Network Security
   Config не умеет выражать диапазоны RFC1918 (`192.168/16`, `10/8`,
   `172.16/12`);
-- вместо этого `ServerConfig` разрешает HTTP только для локальных адресов и
-  отклоняет публичные;
+- вместо этого `ServerConfig` разрешает HTTP только для локальных адресов,
+  имён без точки (`colibri-pc`), `.local`, `.lan`, `.home.arpa`, `.internal`
+  и Tailscale MagicDNS (`*.ts.net`), а публичные адреса отклоняет;
 - для недоверенных сетей используйте Tailscale (адрес `100.64/10` считается
   локальным, но трафик шифруется WireGuard) или HTTPS reverse proxy.
 

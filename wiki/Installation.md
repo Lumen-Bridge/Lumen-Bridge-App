@@ -84,8 +84,9 @@ adb install -r lumen-bridge-<версия>.apk
 загрузки моделей для них не используются.
 
 HTTP разрешён только для локальных адресов: `192.168/16`, `10/8`,
-`172.16/12`, `100.64/10` (Tailscale), `localhost`, `.local`. Публичный
-адрес по HTTP отклоняется — нужен HTTPS.
+`172.16/12`, `100.64/10` (Tailscale), `localhost`, `.local`, `.lan`,
+`.home.arpa`, `.internal`, `*.ts.net` и имена без точки (`colibri-pc`).
+Публичный адрес по HTTP отклоняется — нужен HTTPS или Tailscale.
 
 ## Relay-аккаунт
 

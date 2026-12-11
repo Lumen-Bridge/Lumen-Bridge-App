@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' as material;
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -71,16 +72,55 @@ class _PromptLibrarySheetState extends State<_PromptLibrarySheet> {
     }
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: material.Text(_name(template)),
-        content: SingleChildScrollView(child: SelectableText(content)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Закрыть'),
-          ),
-        ],
-      ),
+      builder: (dialogContext) {
+        final state = context.read<AppState>();
+        final chat = state.activeChat;
+        final messenger = ScaffoldMessenger.of(context);
+        void close() => Navigator.pop(dialogContext);
+        void applyToChat() {
+          if (chat == null) return;
+          state.updateChatParams(chat, systemPrompt: content);
+          close();
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Промпт применён к текущему чату')),
+          );
+        }
+
+        void applyAsDefault() {
+          state.updateDefaults(systemPrompt: content);
+          close();
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Промпт сохранён по умолчанию')),
+          );
+        }
+
+        return AlertDialog(
+          title: material.Text(_name(template)),
+          content: SingleChildScrollView(child: SelectableText(content)),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: content));
+                close();
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Промпт скопирован')),
+                );
+              },
+              child: const Text('Копировать'),
+            ),
+            if (chat != null)
+              TextButton(
+                onPressed: applyToChat,
+                child: const Text('В текущий чат'),
+              ),
+            TextButton(
+              onPressed: applyAsDefault,
+              child: const Text('По умолчанию'),
+            ),
+            FilledButton(onPressed: close, child: const Text('Закрыть')),
+          ],
+        );
+      },
     );
   }
 

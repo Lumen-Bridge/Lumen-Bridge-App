@@ -880,7 +880,7 @@ class ServerConfig {
     if (normalized == null) return false;
     final host = Uri.tryParse(normalized)?.host.toLowerCase();
     if (host == null || host.isEmpty) return false;
-    if (host == 'localhost' || host.endsWith('.local')) return true;
+    if (host == 'localhost' || _isLocalName(host)) return true;
     final address = InternetAddress.tryParse(host);
     if (address != null) {
       final bytes = address.rawAddress;
@@ -895,10 +895,29 @@ class ServerConfig {
         return loopback || uniqueLocal || linkLocal;
       }
     }
-    // A single-label name such as "ubuntu" is not provably local: it can
-    // resolve to a public address through DNS search domains. Require an
-    // explicit private name (`.local`) or a private IP literal.
+    // A single-label name such as "ubuntu" is how a PC is usually reached on
+    // a home LAN: mDNS, NetBIOS or the router's DNS resolves it locally. A
+    // public host name always has a dot, so a bare label is the one case the
+    // app can treat as local without asking the user to invent `.local`.
+    if (!host.contains('.')) return true;
+    // Tailscale MagicDNS and the common router suffixes are local networks
+    // too, even though their names contain dots.
     return false;
+  }
+
+  /// Names that are always local: mDNS, the RFC 8375 home zone, common router
+  /// suffixes and Tailscale MagicDNS.
+  static bool _isLocalName(String host) {
+    const suffixes = <String>[
+      '.local',
+      '.lan',
+      '.home.arpa',
+      '.internal',
+      '.intranet',
+      '.ts.net',
+      '.tailscale.net',
+    ];
+    return suffixes.any(host.endsWith);
   }
 
   static bool _isPrivateIpv4(List<int> b) {
