@@ -328,12 +328,12 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
         // the field, and the pinned key belongs to the old device.
         _relayAccountId = '';
         if (!sameDevice && keyUnchanged) _relayPublicKey.clear();
-        if (!sameRelay && hadSecret && tokenUnchanged) {
+        if ((!sameRelay || !sameDevice) && hadSecret && tokenUnchanged) {
           _relayToken.clear();
           setState(() {
             _testOk = false;
             _testMessage = L10n.t(
-              'Relay изменился. Укажите новый токен для этого адреса.',
+              'Relay или устройство изменились. Укажите новый токен.',
             );
           });
           return;

@@ -813,8 +813,8 @@ class L10n {
     'обновлено серверов: {count}': 'servers updated: {count}',
     'relay: требуется повторная авторизация: {count}':
         'relay re-authorization required: {count}',
-    'Relay изменился. Укажите новый токен для этого адреса.':
-        'The relay changed. Enter a new token for this address.',
+    'Relay или устройство изменились. Укажите новый токен.':
+        'The relay or device changed. Enter a new token.',
     'Горячие клавиши': 'Keyboard shortcuts',
     'Поиск по чатам': 'Search chats',
     'Остановить ответ': 'Stop answer',

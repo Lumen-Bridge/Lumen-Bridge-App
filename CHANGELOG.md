@@ -17,6 +17,17 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v2.5.0-SR2 — 2026-12-12
+
+### Security
+
+- `ensureRelayToken` now clears the relay token, account link and pinned E2E
+  key when the server origin no longer matches the account. Before, it let the
+  request proceed and the old `X-Relay-Token` could reach the new address.
+- Changing only the relay device in the server dialog now requires a new
+  token as well; previously the token was dropped only when the address
+  changed.
+
 ## v2.5.0-SR1 — 2026-12-11
 
 ### Security

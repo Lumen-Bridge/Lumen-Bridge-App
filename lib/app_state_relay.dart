@@ -204,6 +204,12 @@ extension AppStateRelay on AppState {
     // the address and wait for the next refresh to receive a fresh token.
     if (server.normalizedRelay.toLowerCase() !=
         account.first.normalizedUrl.toLowerCase()) {
+      // Fail closed: callers ignore the return value, so drop the credentials
+      // here instead of letting relayHeaders send the old token to a new
+      // address.
+      server.clearRelayIdentity();
+      _store.markSecretsDirty();
+      _scheduleSave();
       return true;
     }
     final expiry = _relayAccessExpiry[accountId];

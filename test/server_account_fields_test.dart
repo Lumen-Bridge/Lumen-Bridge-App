@@ -110,4 +110,59 @@ void main() {
     expect(find.textContaining('E2E включён всегда'), findsOneWidget);
     expect(find.text('Публичный ключ устройства'), findsOneWidget);
   });
+
+  testWidgets('changing only the relay device asks for a new token', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final server = ServerConfig(
+      id: 'server',
+      name: 'Relay',
+      baseUrl: 'http://192.168.1.50:1234',
+      relayUrl: 'https://lm.example.com',
+      relayDevice: 'home-pc',
+      relayToken: 'manual-token',
+      relayPublicKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      connectionMode: ServerConnectionMode.relay,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showDialog<ServerConfig>(
+                  context: context,
+                  builder: (_) => ServerEditDialog(server: server),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'ID устройства'),
+      'other-pc',
+    );
+    final save = find.text('Сохранить');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Relay или устройство изменились. Укажите новый токен.'),
+      findsOneWidget,
+    );
+    expect(find.text('Сохранить'), findsOneWidget);
+  });
 }

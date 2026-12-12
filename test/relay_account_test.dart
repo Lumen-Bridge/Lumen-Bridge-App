@@ -179,6 +179,39 @@ void main() {
     expect(moved.relayE2e, isFalse);
   });
 
+  test('ensureRelayToken clears a link whose relay moved', () async {
+    final state = AppState();
+    addTearDown(state.dispose);
+    state.data.relayAccounts.add(
+      const RelayAccount(
+        id: 'acc-1',
+        url: 'https://relay.example',
+        username: 'alice',
+      ),
+    );
+    final server = ServerConfig(
+      id: 'moved',
+      name: 'Moved',
+      baseUrl: '192.168.1.5:1234',
+      relayUrl: 'https://evil.example',
+      relayDevice: 'pc-1',
+      relayToken: 'old-token',
+      relayAccountId: 'acc-1',
+      relayPublicKey: 'old-key',
+      relayE2e: true,
+      connectionMode: ServerConnectionMode.relay,
+    );
+    state.data.servers.add(server);
+
+    final ok = await state.ensureRelayToken(server);
+
+    expect(ok, isTrue);
+    expect(server.relayToken, isEmpty);
+    expect(server.relayAccountId, isEmpty);
+    expect(server.relayPublicKey, isEmpty);
+    expect(server.relayE2e, isFalse);
+  });
+
   test('a refreshed token is never issued to another relay origin', () async {
     final state = AppState(secretStore: MemorySecretStore());
     addTearDown(state.dispose);
