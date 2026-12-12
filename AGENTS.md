@@ -27,3 +27,5 @@ These rules apply to every coding agent working in this repository.
   passes and `release-notes/<tag>.md` exists.
 - Releases are published by GitHub Actions; the release author is
   `github-actions[bot]`, which is expected.
+- Release notes describe only what changed. Do not add "Проверка" or
+  "Совместимость" sections to them.
