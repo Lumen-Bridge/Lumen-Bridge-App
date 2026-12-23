@@ -99,18 +99,71 @@ class _ParamsSheetState extends State<_ParamsSheet> {
     super.dispose();
   }
 
-  void _reset() {
-    final state = context.read<AppState>();
+  Future<void> _reset() async {
+    final data = context.read<AppState>().data;
+    final temperature = data.defaultTemperature;
+    final topP = data.defaultTopP;
+    final topK = data.defaultTopK;
+    final penalty = data.defaultRepeatPenalty;
+    final tokens = data.defaultMaxTokens;
+    final system = data.defaultSystemPrompt;
+    final format = data.defaultResponseFormat;
+    final formatLabel = switch (format.mode) {
+      ResponseFormatMode.text => 'Обычный текст',
+      ResponseFormatMode.json => 'JSON',
+      ResponseFormatMode.jsonSchema => 'JSON по схеме',
+      ResponseFormatMode.grammar => 'GBNF',
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Сбросить параметры?'),
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Восстановятся сохранённые значения. Изменения вступят в силу после сохранения.',
+            ),
+            const SizedBox(height: 12),
+            Text('Temperature · $temperature'),
+            Text('Top P · $topP'),
+            Text('Top K · $topK'),
+            Text('Repeat penalty · $penalty'),
+            Text(
+              'Max tokens · ${tokens > 0 ? tokens : L10n.t("Без ограничения")}',
+            ),
+            const Divider(),
+            Text('${L10n.t("Формат ответа")} · ${L10n.t(formatLabel)}'),
+            if (format.mode == ResponseFormatMode.jsonSchema)
+              SelectableText(format.schema),
+            if (format.mode == ResponseFormatMode.grammar)
+              SelectableText(format.grammar),
+            const SizedBox(height: 8),
+            const Text('Системный промпт'),
+            SelectableText(system.isEmpty ? L10n.t('Не задан') : system),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Сбросить'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
     setState(() {
-      _temperature = state.data.defaultTemperature;
-      _topP = state.data.defaultTopP;
-      _topK = state.data.defaultTopK;
-      _repeatPenalty = state.data.defaultRepeatPenalty;
-      _maxTokens.text = state.data.defaultMaxTokens > 0
-          ? state.data.defaultMaxTokens.toString()
-          : '';
-      _system.text = state.data.defaultSystemPrompt;
-      final format = state.data.defaultResponseFormat;
+      _temperature = temperature;
+      _topP = topP;
+      _topK = topK;
+      _repeatPenalty = penalty;
+      _maxTokens.text = tokens > 0 ? tokens.toString() : '';
+      _system.text = system;
       _formatMode = format.mode;
       _schema.text = format.schema;
       _grammar.text = format.grammar;
@@ -259,7 +312,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Значения применяются к новым сообщениям',
+              widget.defaults ? 'Для новых чатов' : 'Только этот чат',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
@@ -476,7 +529,10 @@ class _ParamsSheetState extends State<_ParamsSheet> {
               ),
             ],
             const SizedBox(height: 14),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
                 Text(
                   'System prompt',
@@ -485,7 +541,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const Spacer(),
+
                 TextButton.icon(
                   onPressed: _pickPrompt,
                   icon: const Icon(Icons.bookmarks_outlined, size: 17),

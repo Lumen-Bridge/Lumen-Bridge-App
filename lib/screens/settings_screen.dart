@@ -27,8 +27,138 @@ import 'sync_screen.dart';
 
 part 'settings_widgets.dart';
 
-class SettingsScreen extends StatelessWidget {
+enum _Section {
+  connections('Подключения', Icons.dns_outlined, 'Серверы и аккаунты'),
+  models(
+    'Модели и генерация',
+    Icons.tune_rounded,
+    'Параметры ответов и моделей',
+  ),
+  prompts('Промпты', Icons.bookmarks_outlined, 'Шаблоны и свои промпты'),
+  appearance('Интерфейс', Icons.palette_outlined, 'Тема, шрифт и язык'),
+  data(
+    'Синхронизация и данные',
+    Icons.sync_rounded,
+    'Синхронизация чатов и профиль настроек',
+  ),
+  updates(
+    'Обновления',
+    Icons.system_update_alt_rounded,
+    'Версия и проверка обновлений',
+  );
+
+  const _Section(this.title, this.icon, this.description);
+  final String title;
+  final IconData icon;
+  final String description;
+}
+
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  _Section? _selected;
+
+  void _back() => setState(() => _selected = null);
+
+  @override
+  Widget build(BuildContext context) {
+    context.select<AppState, AppLanguage>((state) => state.data.appLanguage);
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final detail = !wide && _selected != null;
+    final current = _selected ?? _Section.connections;
+    final scheme = Theme.of(context).colorScheme;
+    final menu = ListView(
+      key: const PageStorageKey('settings-menu'),
+      padding: const EdgeInsets.all(12),
+      children: [
+        for (final section in _Section.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Material(
+              color: wide && section == current
+                  ? scheme.primaryContainer
+                  : wide
+                  ? Colors.transparent
+                  : scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 5,
+                ),
+                leading: Icon(
+                  section.icon,
+                  color: wide && section == current
+                      ? scheme.onPrimaryContainer
+                      : scheme.primary,
+                ),
+                title: Text(
+                  section.title,
+                  style: TextStyle(
+                    fontSize: wide ? 14 : 16,
+                    fontWeight: FontWeight.w600,
+                    color: wide && section == current
+                        ? scheme.onPrimaryContainer
+                        : null,
+                  ),
+                ),
+                subtitle: wide ? null : Text(section.description),
+                trailing: wide ? null : const Icon(Icons.chevron_right_rounded),
+                selected: wide && section == current,
+                onTap: () => setState(() => _selected = section),
+              ),
+            ),
+          ),
+      ],
+    );
+    final body = _SettingsBody(section: current);
+    return PopScope(
+      canPop: !detail,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && detail) _back();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: detail ? BackButton(onPressed: _back) : null,
+          title: Text(
+            detail ? current.title : 'Серверы и настройки',
+            maxLines: 2,
+            style: detail ? const TextStyle(fontSize: 18) : null,
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          child: wide
+              ? Row(
+                  children: [
+                    SizedBox(
+                      width: (MediaQuery.sizeOf(context).width * .26).clamp(
+                        216.0,
+                        292.0,
+                      ),
+                      child: menu,
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: body),
+                  ],
+                )
+              : detail
+              ? body
+              : menu,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsBody extends StatelessWidget {
+  const _SettingsBody({required this.section});
+  final _Section section;
 
   @override
   Widget build(BuildContext context) {
@@ -40,14 +170,14 @@ class SettingsScreen extends StatelessWidget {
             defaultTargetPlatform == TargetPlatform.linux ||
             defaultTargetPlatform == TargetPlatform.macOS);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Серверы и настройки')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 820),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-            children: [
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820),
+        child: ListView(
+          key: PageStorageKey(section),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+          children: switch (section) {
+            _Section.connections => <Widget>[
               _SectionHeader(
                 title: 'Серверы',
                 trailing: Row(
@@ -145,7 +275,56 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 14),
-              const _SectionHeader(title: 'Параметры по умолчанию'),
+              const _SectionHeader(title: 'Как подключить сервер'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Step(
+                        'colibri',
+                        'На машине с colibri: coli serve --host 0.0.0.0 '
+                            '--port 8000 --api-key ... . Адрес в приложении — '
+                            'http://IP:8000 (без /v1).',
+                      ),
+                      _Step(
+                        '1',
+                        'LM Studio: Developer → Start Server. '
+                            'Порт по умолчанию — 1234.',
+                      ),
+                      _Step(
+                        '2',
+                        'Включите «Serve on Local Network». '
+                            'Для web-клиентов также «Enable CORS».',
+                      ),
+                      _Step(
+                        '3',
+                        'Узнайте IP компьютера с Ubuntu: hostname -I или ip -4 addr. '
+                            'Нужен адрес вида 192.168.x.x.',
+                      ),
+                      _Step(
+                        '4',
+                        'Телефон и компьютер должны быть в одной Wi-Fi сети. '
+                            'Если на Ubuntu включён ufw, разрешите порт: '
+                            'sudo ufw allow 1234/tcp.',
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Адрес сервера указывается без /v1: '
+                        'http://192.168.1.50:1234',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            _Section.models => <Widget>[
+              const _SectionHeader(title: 'Для новых чатов'),
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.tune_rounded),
@@ -222,7 +401,22 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+            ],
+            _Section.prompts => <Widget>[
+              const _SectionHeader(title: 'Промпты'),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.bookmarks_outlined),
+                  title: const Text('Библиотека промптов'),
+                  subtitle: const Text(
+                    'Встроенные шаблоны системного промпта и свои',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showPromptLibrary(context),
+                ),
+              ),
+            ],
+            _Section.appearance => <Widget>[
               const _SectionHeader(title: 'Оформление'),
               Card(
                 child: Padding(
@@ -235,33 +429,26 @@ class SettingsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 10),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: SegmentedButton<AppThemeMode>(
-                          segments: const [
-                            ButtonSegment(
-                              value: AppThemeMode.system,
-                              icon: Icon(
-                                Icons.brightness_auto_rounded,
-                                size: 18,
-                              ),
-                              label: Text('Системная'),
-                            ),
-                            ButtonSegment(
-                              value: AppThemeMode.light,
-                              icon: Icon(Icons.light_mode_rounded, size: 18),
-                              label: Text('Светлая'),
-                            ),
-                            ButtonSegment(
-                              value: AppThemeMode.dark,
-                              icon: Icon(Icons.dark_mode_rounded, size: 18),
-                              label: Text('Тёмная'),
-                            ),
-                          ],
-                          selected: {state.data.themeMode},
-                          onSelectionChanged: (selection) =>
-                              state.setThemeMode(selection.first),
-                        ),
+                      _SettingChoices<AppThemeMode>(
+                        segments: const [
+                          ButtonSegment(
+                            value: AppThemeMode.system,
+                            icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                            label: Text('Системная'),
+                          ),
+                          ButtonSegment(
+                            value: AppThemeMode.light,
+                            icon: Icon(Icons.light_mode_rounded, size: 18),
+                            label: Text('Светлая'),
+                          ),
+                          ButtonSegment(
+                            value: AppThemeMode.dark,
+                            icon: Icon(Icons.dark_mode_rounded, size: 18),
+                            label: Text('Тёмная'),
+                          ),
+                        ],
+                        value: state.data.themeMode,
+                        onChanged: state.setThemeMode,
                       ),
                       const SizedBox(height: 22),
                       Text(
@@ -329,25 +516,21 @@ class SettingsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 10),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: SegmentedButton<UiDensity>(
-                          segments: const [
-                            ButtonSegment(
-                              value: UiDensity.normal,
-                              icon: Icon(Icons.view_agenda_outlined, size: 18),
-                              label: Text('Обычная'),
-                            ),
-                            ButtonSegment(
-                              value: UiDensity.compact,
-                              icon: Icon(Icons.view_headline_rounded, size: 18),
-                              label: Text('Компактная'),
-                            ),
-                          ],
-                          selected: {state.data.uiDensity},
-                          onSelectionChanged: (selection) =>
-                              state.setUiDensity(selection.first),
-                        ),
+                      _SettingChoices<UiDensity>(
+                        segments: const [
+                          ButtonSegment(
+                            value: UiDensity.normal,
+                            icon: Icon(Icons.view_agenda_outlined, size: 18),
+                            label: Text('Обычная'),
+                          ),
+                          ButtonSegment(
+                            value: UiDensity.compact,
+                            icon: Icon(Icons.view_headline_rounded, size: 18),
+                            label: Text('Компактная'),
+                          ),
+                        ],
+                        value: state.data.uiDensity,
+                        onChanged: state.setUiDensity,
                       ),
                       if (desktop) ...[
                         const SizedBox(height: 14),
@@ -414,45 +597,54 @@ class SettingsScreen extends StatelessWidget {
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<AppLanguage>(
-                      segments: const [
-                        ButtonSegment(
-                          value: AppLanguage.system,
-                          icon: Icon(Icons.language_rounded, size: 18),
-                          label: Text('Системный'),
-                        ),
-                        ButtonSegment(
-                          value: AppLanguage.ru,
-                          label: Text('Русский'),
-                        ),
-                        ButtonSegment(
-                          value: AppLanguage.en,
-                          label: Text('English'),
-                        ),
+                  child: _SettingChoices<AppLanguage>(
+                    segments: const [
+                      ButtonSegment(
+                        value: AppLanguage.system,
+                        icon: Icon(Icons.language_rounded, size: 18),
+                        label: Text('Системный'),
+                      ),
+                      ButtonSegment(
+                        value: AppLanguage.ru,
+                        label: Text('Русский'),
+                      ),
+                      ButtonSegment(
+                        value: AppLanguage.en,
+                        label: Text('English'),
+                      ),
+                    ],
+                    value: state.data.appLanguage,
+                    onChanged: state.setAppLanguage,
+                  ),
+                ),
+              ),
+              if (desktop) ...[
+                const SizedBox(height: 14),
+                const _SectionHeader(title: 'Горячие клавиши'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      children: const [
+                        _ShortcutRow(keys: 'Ctrl+N', label: 'Новый чат'),
+                        SizedBox(height: 10),
+                        _ShortcutRow(keys: 'Ctrl+F', label: 'Поиск по чатам'),
+                        SizedBox(height: 10),
+                        _ShortcutRow(keys: 'Ctrl+B', label: 'Свернуть сайдбар'),
+                        SizedBox(height: 10),
+                        _ShortcutRow(keys: 'Ctrl+,', label: 'Настройки'),
+                        SizedBox(height: 10),
+                        _ShortcutRow(keys: 'Esc', label: 'Остановить ответ'),
                       ],
-                      selected: {state.data.appLanguage},
-                      onSelectionChanged: (selection) =>
-                          state.setAppLanguage(selection.first),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              const _SectionHeader(title: 'Промпты'),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.bookmarks_outlined),
-                  title: const Text('Библиотека промптов'),
-                  subtitle: const Text(
-                    'Встроенные шаблоны системного промпта и свои',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => showPromptLibrary(context),
-                ),
-              ),
-              const SizedBox(height: 14),
+              ],
+            ],
+            _Section.data => <Widget>[
               const _SectionHeader(title: 'Профиль настроек'),
               Card(
                 child: Column(
@@ -494,82 +686,10 @@ class SettingsScreen extends StatelessWidget {
                   ).push(MaterialPageRoute(builder: (_) => const SyncScreen())),
                 ),
               ),
-              const SizedBox(height: 14),
+            ],
+            _Section.updates => <Widget>[
               const _SectionHeader(title: 'Обновления'),
               const UpdateSettingsTile(),
-              if (desktop) ...[
-                const SizedBox(height: 14),
-                const _SectionHeader(title: 'Горячие клавиши'),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      children: const [
-                        _ShortcutRow(keys: 'Ctrl+N', label: 'Новый чат'),
-                        SizedBox(height: 10),
-                        _ShortcutRow(keys: 'Ctrl+F', label: 'Поиск по чатам'),
-                        SizedBox(height: 10),
-                        _ShortcutRow(keys: 'Ctrl+B', label: 'Свернуть сайдбар'),
-                        SizedBox(height: 10),
-                        _ShortcutRow(keys: 'Ctrl+,', label: 'Настройки'),
-                        SizedBox(height: 10),
-                        _ShortcutRow(keys: 'Esc', label: 'Остановить ответ'),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              const _SectionHeader(title: 'Как подключить сервер'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _Step(
-                        'colibri',
-                        'На машине с colibri: coli serve --host 0.0.0.0 '
-                            '--port 8000 --api-key ... . Адрес в приложении — '
-                            'http://IP:8000 (без /v1).',
-                      ),
-                      _Step(
-                        '1',
-                        'LM Studio: Developer → Start Server. '
-                            'Порт по умолчанию — 1234.',
-                      ),
-                      _Step(
-                        '2',
-                        'Включите «Serve on Local Network». '
-                            'Для web-клиентов также «Enable CORS».',
-                      ),
-                      _Step(
-                        '3',
-                        'Узнайте IP компьютера с Ubuntu: hostname -I или ip -4 addr. '
-                            'Нужен адрес вида 192.168.x.x.',
-                      ),
-                      _Step(
-                        '4',
-                        'Телефон и компьютер должны быть в одной Wi-Fi сети. '
-                            'Если на Ubuntu включён ufw, разрешите порт: '
-                            'sudo ufw allow 1234/tcp.',
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Адрес сервера указывается без /v1: '
-                        'http://192.168.1.50:1234',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               const SizedBox(height: 18),
               Center(
                 child: Text(
@@ -582,7 +702,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
             ],
-          ),
+          },
         ),
       ),
     );

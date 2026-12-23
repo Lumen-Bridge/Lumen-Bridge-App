@@ -518,6 +518,21 @@ class ChatListState extends State<ChatList> {
     final scheme = Theme.of(context).colorScheme;
     final source = _showArchived ? state.archivedChats : state.activeChats;
     final chats = _filtered(source);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final week = DateTime(now.year, now.month, now.day - 6);
+    String? group(ChatSession chat) {
+      if (chat.pinned) return 'Закреплённые';
+      if (state.data.manualChatOrder) {
+        return chats.first.pinned ? 'Остальные' : null;
+      }
+      if (!chat.updatedAt.isBefore(today)) return 'Сегодня';
+      if (!chat.updatedAt.isBefore(yesterday)) return 'Вчера';
+      if (!chat.updatedAt.isBefore(week)) return 'Последние 7 дней';
+      return 'Ранее';
+    }
+
     final selectedChats = _selectedChats();
     final allVisibleSelected =
         chats.isNotEmpty &&
@@ -776,7 +791,7 @@ class ChatListState extends State<ChatList> {
                   itemCount: chats.length,
                   itemBuilder: (context, index) {
                     final chat = chats[index];
-                    return ChatTile(
+                    final tile = ChatTile(
                       chat: chat,
                       selectionMode: _selecting,
                       checked: _selectedChatIds.contains(chat.id),
@@ -799,6 +814,18 @@ class ChatListState extends State<ChatList> {
                         }
                         _showActions(chat, position);
                       },
+                    );
+                    final label = group(chat);
+                    if (label == null ||
+                        (index > 0 && group(chats[index - 1]) == label)) {
+                      return tile;
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _ChatGroupLabel(title: L10n.t(label)),
+                        tile,
+                      ],
                     );
                   },
                 ),
@@ -1020,10 +1047,12 @@ class ChatTile extends StatelessWidget {
                         ),
                       if (generating) ...[
                         if (chat.pinned) const SizedBox(width: 5),
-                        const SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                        Tooltip(
+                          message: L10n.t('Идёт генерация'),
+                          child: const SizedBox.square(
+                            dimension: 13,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         ),
                       ],
                     ],

@@ -90,6 +90,36 @@ Future<void> _removeFont(BuildContext context) async {
     ..showSnackBar(const SnackBar(content: Text('Шрифт удалён')));
 }
 
+class _SettingChoices<T extends Object> extends StatelessWidget {
+  const _SettingChoices({
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+  });
+  final List<ButtonSegment<T>> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final segment in segments)
+          ChoiceChip(
+            avatar: value == segment.value ? null : segment.icon,
+            label: segment.label!,
+            selected: value == segment.value,
+            onSelected: (selected) {
+              if (selected) onChanged(segment.value);
+            },
+          ),
+      ],
+    );
+  }
+}
+
 class _FontOption extends StatelessWidget {
   const _FontOption({
     required this.family,
@@ -120,8 +150,8 @@ class _FontOption extends StatelessWidget {
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
-            width: 112,
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
+            width: 94,
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               border: Border.all(

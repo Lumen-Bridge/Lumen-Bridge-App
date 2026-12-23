@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/app_state.dart';
 import 'package:lm_chat/models.dart';
 import 'package:lm_chat/screens/home_screen.dart';
+import 'package:lm_chat/screens/settings_screen.dart';
 import 'package:lm_chat/screens/welcome_screen.dart';
 import 'package:lm_chat/theme.dart';
 import 'package:lm_chat/widgets/bridge_mark.dart';
@@ -44,12 +45,12 @@ class _PreviewState extends AppState {
 
 void main() {
   testWidgets('preview', (tester) async {
-    for (final font in ['Inter', 'MaterialIcons']) {
+    for (final font in ['Inter', 'Manrope', 'MaterialIcons']) {
       final loader = FontLoader(font)
         ..addFont(
           rootBundle.load(
-            font == 'Inter'
-                ? 'assets/fonts/Inter.ttf'
+            font != 'MaterialIcons'
+                ? 'assets/fonts/$font.ttf'
                 : 'fonts/MaterialIcons-Regular.otf',
           ),
         );
@@ -87,15 +88,17 @@ void main() {
       ],
     );
     state.data.chats.add(chat);
-    for (final title in [
+    for (final (days, title) in [
       'План поездки',
       'Идеи для проекта',
       'Основы Flutter',
       'Книги на лето',
-    ]) {
+    ].indexed) {
       state.data.chats.add(
         ChatSession(
           id: title,
+          pinned: days == 0,
+          updatedAt: DateTime.now().subtract(Duration(days: days)),
           title: title,
           model: 'Qwen 3',
           serverId: 's',
@@ -109,6 +112,9 @@ void main() {
       for (final wide in [false, true]) {
         for (final screen in [
           'chat',
+          'history',
+          'settings',
+          'interface',
           'welcome',
           'connect',
           'models',
@@ -127,7 +133,9 @@ void main() {
                 debugShowCheckedModeBanner: false,
                 theme: buildTheme(brightness, fontFamily: 'Inter'),
                 home: switch (screen) {
-                  'chat' => const HomeScreen(),
+                  'chat' || 'history' => HomeScreen(key: ValueKey(screen)),
+                  'settings' ||
+                  'interface' => SettingsScreen(key: ValueKey(screen)),
                   'components' => const _Components(),
                   _ => WelcomeScreen(key: ValueKey(screen)),
                 },
@@ -135,6 +143,16 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          if (screen == 'history' && !wide) {
+            tester
+                .state<ScaffoldState>(find.byType(Scaffold).first)
+                .openDrawer();
+            await tester.pumpAndSettle();
+          }
+          if (screen == 'interface') {
+            await tester.tap(find.text('Интерфейс'));
+            await tester.pumpAndSettle();
+          }
           if (screen == 'connect' || screen == 'models') {
             await tester.tap(find.text('LM Studio или colibri'));
             await tester.pumpAndSettle();
