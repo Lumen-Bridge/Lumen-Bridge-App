@@ -24,7 +24,7 @@ extension AppStateChats on AppState {
     return true;
   }
 
-  ChatSession newChat() {
+  ChatSession newChat({LocalModel? local}) {
     final server = activeServer;
     final models = server == null
         ? const <LmModelInfo>[]
@@ -41,15 +41,19 @@ extension AppStateChats on AppState {
               (firstModel.isNotEmpty ? firstModel.first.key : preferred));
     final chat = ChatSession(
       id: newId(),
-      serverId: server?.id ?? '',
-      model: initialModel,
+      serverId: local == null
+          ? server?.id ?? ''
+          : '${ChatSession.localPrefix}${local.key}',
+      model: local?.name ?? initialModel,
       temperature: data.defaultTemperature,
       topP: data.defaultTopP,
       topK: data.defaultTopK,
       repeatPenalty: data.defaultRepeatPenalty,
       maxTokens: data.defaultMaxTokens,
       systemPrompt: data.defaultSystemPrompt,
-      responseFormat: data.defaultResponseFormat,
+      responseFormat: local == null
+          ? data.defaultResponseFormat
+          : const ResponseFormat(),
       launch: data.defaultLaunch,
       sortOrder: _topSortOrder(archived: false, pinned: false),
     );
@@ -66,9 +70,11 @@ extension AppStateChats on AppState {
   /// existing empty chat, or creates a new one when none is left.
   ChatSession? openNewChat() {
     final current = activeChat;
-    if (current != null && current.messages.isEmpty) return null;
+    if (current != null && !current.isLiteRt && current.messages.isEmpty) {
+      return null;
+    }
     for (final chat in activeChats) {
-      if (chat.messages.isEmpty) {
+      if (!chat.isLiteRt && chat.messages.isEmpty) {
         selectChat(chat);
         return chat;
       }
@@ -111,7 +117,7 @@ extension AppStateChats on AppState {
 
   void selectChat(ChatSession chat) {
     activeChat = chat;
-    if (chat.serverId.isNotEmpty && !isDisconnected) {
+    if (!chat.isLiteRt && chat.serverId.isNotEmpty && !isDisconnected) {
       data.activeServerId = chat.serverId;
     }
     final server = serverById(chat.serverId);
@@ -169,7 +175,7 @@ extension AppStateChats on AppState {
     );
     data.chats.add(branch);
     activeChat = branch;
-    if (source.serverId.isNotEmpty && !isDisconnected) {
+    if (!source.isLiteRt && source.serverId.isNotEmpty && !isDisconnected) {
       data.activeServerId = source.serverId;
     }
     _scheduleSave();
@@ -325,6 +331,15 @@ extension AppStateChats on AppState {
 
   void clearChat(ChatSession chat) {
     chat.messages.clear();
+    chat.updatedAt = DateTime.now();
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void changeLocalModel(ChatSession chat, LocalModel model) {
+    if (!chat.isLiteRt || isGenerating(chat)) return;
+    chat.serverId = '${ChatSession.localPrefix}${model.key}';
+    chat.model = model.name;
     chat.updatedAt = DateTime.now();
     _scheduleSave();
     notifyListeners();

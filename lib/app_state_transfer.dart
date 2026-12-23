@@ -248,11 +248,12 @@ extension AppStateTransfer on AppState {
             : newServers.isNotEmpty
             ? newServers.first.id
             : '';
-        final mappedServer =
-            serverMap[chat.serverId] ??
-            serverById(chat.serverId)?.id ??
-            activeServer?.id ??
-            fallbackServerId;
+        final mappedServer = chat.isLiteRt
+            ? chat.serverId
+            : serverMap[chat.serverId] ??
+                  serverById(chat.serverId)?.id ??
+                  activeServer?.id ??
+                  fallbackServerId;
         var target = chat.clone(serverId: mappedServer);
         if (data.chats.any((c) => c.id == target.id) ||
             importedIds.contains(target.id)) {
@@ -279,7 +280,9 @@ extension AppStateTransfer on AppState {
       for (final chat in imported) {
         if (chat.archived) continue;
         activeChat = chat;
-        if (chat.serverId.isNotEmpty) data.activeServerId = chat.serverId;
+        if (!chat.isLiteRt && chat.serverId.isNotEmpty) {
+          data.activeServerId = chat.serverId;
+        }
         break;
       }
       _scheduleSave();

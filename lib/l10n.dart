@@ -535,6 +535,25 @@ class L10n {
     'Включите «Serve on Local Network». Для web-клиентов также «Enable CORS».': 'Turn on “Serve on Local Network”. For web clients, also turn on “Enable CORS”.',
     'Узнайте IP компьютера с Ubuntu: hostname -I или ip -4 addr. Нужен адрес вида 192.168.x.x.': 'Run hostname -I or ip -4 addr on Ubuntu. Look for an address like 192.168.x.x.',
     'Телефон и компьютер должны быть в одной Wi-Fi сети. Если на Ubuntu включён ufw, разрешите порт: sudo ufw allow 1234/tcp.': 'Connect the phone and computer to the same Wi-Fi network. If ufw is enabled on Ubuntu, run sudo ufw allow 1234/tcp.',
+    'На устройстве': 'On this device',
+    'Новый локальный чат и управление моделями':
+        'Start a local chat and manage models',
+    'Локальная модель занята': 'Local model is busy',
+    'Импортируйте модель на это устройство': 'Import the model on this device',
+    'LiteRT-LM поддерживает только текст': 'LiteRT-LM supports text only',
+    'LiteRT-LM доступен на Android ARM64 и x86_64':
+        'LiteRT-LM requires Android ARM64 or x86_64',
+    'Ошибка LiteRT-LM. Проверьте модель, длину диалога и доступную память.': 'LiteRT-LM error. Check the model, conversation length and available memory.',
+    'Выберите непустой файл .litertlm': 'Choose a non-empty .litertlm file',
+    'Проверьте доступ к файлу и свободное место':
+        'Check file access and free storage',
+    'Удалить файл модели?': 'Delete the model file?',
+    'История сохранится. Чтобы продолжить чат, понадобится снова импортировать модель.':
+        'History will be kept. Import the model again to resume chatting.',
+    'Генерация на устройстве · CPU · только текст':
+        'On-device inference · CPU · text only',
+    'Выберите модель или импортируйте доверенный файл .litertlm. Файл останется на устройстве. Синхронизация чатов работает по вашим настройкам.': 'Select a model or import a trusted .litertlm file. The file stays on this device. Chats sync according to your settings.',
+    'Импортировать .litertlm': 'Import .litertlm',
     'Сегодня': 'Today',
     'Ранее': 'Earlier',
     'Последние 7 дней': 'Last 7 days',

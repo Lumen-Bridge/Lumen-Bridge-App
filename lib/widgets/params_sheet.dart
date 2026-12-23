@@ -78,9 +78,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
         ? state.data.defaultResponseFormat
         : (chat?.responseFormat ?? state.data.defaultResponseFormat);
     _formatMode = format.mode;
-    final server = widget.defaults
-        ? null
-        : (state.serverById(widget.chat?.serverId) ?? state.activeServer);
+    final server = widget.defaults ? null : state.remoteForChat(widget.chat);
     if (server != null &&
         (!server.supportsStructuredOutput ||
             (server.isExternal && _formatMode == ResponseFormatMode.grammar))) {
@@ -107,7 +105,9 @@ class _ParamsSheetState extends State<_ParamsSheet> {
     final penalty = data.defaultRepeatPenalty;
     final tokens = data.defaultMaxTokens;
     final system = data.defaultSystemPrompt;
-    final format = data.defaultResponseFormat;
+    final format = !widget.defaults && widget.chat?.isLiteRt == true
+        ? const ResponseFormat()
+        : data.defaultResponseFormat;
     final formatLabel = switch (format.mode) {
       ResponseFormatMode.text => 'Обычный текст',
       ResponseFormatMode.json => 'JSON',
@@ -280,9 +280,8 @@ class _ParamsSheetState extends State<_ParamsSheet> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
-    final server = widget.defaults
-        ? null
-        : (state.serverById(widget.chat?.serverId) ?? state.activeServer);
+    final server = widget.defaults ? null : state.remoteForChat(widget.chat);
+    final local = !widget.defaults && widget.chat?.isLiteRt == true;
     final external = server?.isExternal ?? false;
     final anthropic = server?.protocol == ServerProtocol.anthropic;
     final launch = widget.defaults
@@ -409,19 +408,21 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                   selected: _formatMode == ResponseFormatMode.text,
                   onTap: () => _selectFormat(ResponseFormatMode.text),
                 ),
-                if (!external || server?.supportsStructuredOutput == true)
+                if (!local &&
+                    (!external || server?.supportsStructuredOutput == true))
                   _FormatChip(
                     label: 'JSON',
                     selected: _formatMode == ResponseFormatMode.json,
                     onTap: () => _selectFormat(ResponseFormatMode.json),
                   ),
-                if (!external || server?.supportsStructuredOutput == true)
+                if (!local &&
+                    (!external || server?.supportsStructuredOutput == true))
                   _FormatChip(
                     label: 'JSON по схеме',
                     selected: _formatMode == ResponseFormatMode.jsonSchema,
                     onTap: () => _selectFormat(ResponseFormatMode.jsonSchema),
                   ),
-                if (server?.supportsGrammar ?? true)
+                if (!local && (server?.supportsGrammar ?? true))
                   _FormatChip(
                     label: 'GBNF',
                     selected: _formatMode == ResponseFormatMode.grammar,
@@ -563,7 +564,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                 alignLabelWithHint: true,
               ),
             ),
-            if (!external) ...[
+            if (!external && !local) ...[
               const SizedBox(height: 14),
               ListTile(
                 contentPadding: EdgeInsets.zero,

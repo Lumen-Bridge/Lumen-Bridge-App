@@ -9,7 +9,7 @@ extension AppStateGeneration on AppState {
     if (isDisconnected) return;
     final chats = onlyChat == null ? [...data.chats] : [onlyChat];
     for (final chat in chats) {
-      if (isGenerating(chat)) continue;
+      if (chat.isLiteRt || isGenerating(chat)) continue;
       final messages = [...chat.messages];
       for (final message in messages) {
         if (!message.hasPendingJob) continue;
@@ -27,7 +27,7 @@ extension AppStateGeneration on AppState {
   /// Re-attaches to one answer after a network drop, without restarting the
   /// app. Used by the "Догрузить ответ" action in the message bubble.
   Future<void> resumeMessage(ChatSession chat, ChatMessage message) async {
-    if (isGenerating(chat) || !message.hasPendingJob) return;
+    if (chat.isLiteRt || isGenerating(chat) || !message.hasPendingJob) return;
     if (isDisconnected) {
       _rejectDisconnected();
       return;
@@ -174,13 +174,13 @@ extension AppStateGeneration on AppState {
       return;
     }
 
-    if (isDisconnected) {
+    if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
     }
 
-    final server = serverById(chat.serverId) ?? activeServer;
-    if (server == null) {
+    final server = remoteForChat(chat);
+    if (server == null && !chat.isLiteRt) {
       statusMessage = L10n.t('Сначала добавьте сервер в настройках');
       notifyListeners();
       return;
@@ -192,15 +192,21 @@ extension AppStateGeneration on AppState {
     }
     final formatError =
         chat.responseFormat.validationError ??
-        server.responseFormatError(chat.responseFormat);
+        server?.responseFormatError(chat.responseFormat);
     if (formatError != null) {
       statusMessage = L10n.t(formatError);
       notifyListeners();
       return;
     }
-    final security = server.generationSecurityError;
+    final security = server?.generationSecurityError;
     if (security != null) {
       statusMessage = security;
+      notifyListeners();
+      return;
+    }
+    if (chat.isLiteRt &&
+        (attachments.isNotEmpty || !chat.responseFormat.isText)) {
+      statusMessage = L10n.t('LiteRT-LM поддерживает только текст');
       notifyListeners();
       return;
     }
@@ -232,7 +238,7 @@ extension AppStateGeneration on AppState {
   Future<void> continueGeneration() async {
     final chat = activeChat;
     if (chat == null || isGenerating(chat)) return;
-    if (isDisconnected) {
+    if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
     }
@@ -245,8 +251,8 @@ extension AppStateGeneration on AppState {
     }
     final message = chat.messages[index];
     if (message.displayContent.trim().isEmpty) return;
-    final server = serverById(chat.serverId) ?? activeServer;
-    if (server == null) {
+    final server = remoteForChat(chat);
+    if (server == null && !chat.isLiteRt) {
       statusMessage = L10n.t('Сначала добавьте сервер в настройках');
       notifyListeners();
       return;
@@ -269,7 +275,9 @@ extension AppStateGeneration on AppState {
 
     // Some chat templates reject a trailing assistant message or return
     // nothing. Retry once with the partial answer inside a user instruction.
-    if (!_generation.isAborted(chat.id) && message.content == before) {
+    if (!chat.isLiteRt &&
+        !_generation.isAborted(chat.id) &&
+        message.content == before) {
       message.error = null;
       await _generate(
         chat: chat,
@@ -344,7 +352,7 @@ extension AppStateGeneration on AppState {
   /// way.
   Future<void> _generate({
     required ChatSession chat,
-    required ServerConfig server,
+    required ServerConfig? server,
     required ChatMessage placeholder,
     bool isRegeneration = false,
     bool isContinuation = false,
@@ -354,7 +362,7 @@ extension AppStateGeneration on AppState {
   }) async {
     final formatError =
         chat.responseFormat.validationError ??
-        server.responseFormatError(chat.responseFormat);
+        server?.responseFormatError(chat.responseFormat);
     if (formatError != null) {
       placeholder.streaming = false;
       placeholder.error = L10n.t(formatError);
@@ -363,12 +371,14 @@ extension AppStateGeneration on AppState {
       notifyListeners();
       return;
     }
-    if (!server.isExternal && server.relayAccountId.isNotEmpty) {
+    if (server != null &&
+        !server.isExternal &&
+        server.relayAccountId.isNotEmpty) {
       await ensureRelayToken(server);
     }
-    final transportProbe = prepareTransport(server);
+    final transportProbe = server == null ? null : prepareTransport(server);
     if (transportProbe != null) await transportProbe;
-    final security = server.generationSecurityError;
+    final security = server?.generationSecurityError;
     if (security != null) {
       placeholder.streaming = false;
       placeholder.error = security;
@@ -387,7 +397,7 @@ extension AppStateGeneration on AppState {
     final estimatedBefore = placeholder.tokensEstimated;
     final toolsBefore = placeholder.toolCalls.length;
     if (isGenerating(chat)) return;
-    _lastModel = chat.model;
+    if (server != null) _lastModel = chat.model;
     placeholder.model = chat.model;
     placeholder.promptTokens = null;
     placeholder.completionTokens = null;
@@ -407,7 +417,7 @@ extension AppStateGeneration on AppState {
         ? _historyForContinuation(
             chat,
             placeholder,
-            asInstruction: continuationInstruction,
+            asInstruction: continuationInstruction || chat.isLiteRt,
           )
         : _historyFor(chat, placeholder);
     AppLog.instance.info(
@@ -428,7 +438,7 @@ extension AppStateGeneration on AppState {
       onJobChanged: _scheduleSave,
       onRetryChanged: (retrying) => _reportBridgeRetry(placeholder, retrying),
     );
-    _startApprovals(server);
+    if (server != null) _startApprovals(server);
 
     final keepAlive = data.backgroundGeneration;
     if (keepAlive) await BackgroundKeepAlive.start('Готовится ответ…');
@@ -442,7 +452,7 @@ extension AppStateGeneration on AppState {
     var willRetry = false;
 
     try {
-      if (chat.launch.loadOnDemand) {
+      if (server != null && chat.launch.loadOnDemand) {
         await _ensureModelLoaded(server, chat, placeholder);
       }
       // Do not count model loading in the generation speed.
@@ -491,7 +501,8 @@ extension AppStateGeneration on AppState {
             placeholder.content == contentBefore &&
             placeholder.reasoning == reasoningBefore &&
             placeholder.toolCalls.length == toolsBefore;
-        if (allowAuthRetry &&
+        if (server != null &&
+            allowAuthRetry &&
             producedNothing &&
             error is ApiException &&
             error.message.contains('401') &&
@@ -510,7 +521,8 @@ extension AppStateGeneration on AppState {
         if (retryAuth) {
           // The access token was refreshed; retry below.
           willRetry = true;
-        } else if (allowTransportRetry &&
+        } else if (server != null &&
+            allowTransportRetry &&
             producedNothing &&
             error is! ApiException) {
           // The connection dropped before the first token. In mixed mode flip
@@ -534,7 +546,9 @@ extension AppStateGeneration on AppState {
             'Ошибка генерации',
             detail: '${placeholder.model}: ${placeholder.error}',
           );
-          if (error is! ApiException) _serverOnline[server.id] = false;
+          if (server != null && error is! ApiException) {
+            _serverOnline[server.id] = false;
+          }
         }
       }
     } finally {
@@ -621,7 +635,7 @@ extension AppStateGeneration on AppState {
       }
       chat.updatedAt = DateTime.now();
       _scheduleSave();
-      _stopApprovals(server.id);
+      if (server != null) _stopApprovals(server.id);
       _generation.finish(chat.id);
       AppLog.instance.info(
         aborted ? 'Генерация остановлена' : 'Генерация завершена',
@@ -727,7 +741,7 @@ extension AppStateGeneration on AppState {
     ChatMessage userMessage,
   ) async {
     if (!userMessage.isUser || isGenerating(chat)) return;
-    if (isDisconnected) {
+    if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
     }
@@ -736,8 +750,8 @@ extension AppStateGeneration on AppState {
     );
     if (index < 0) return;
 
-    final server = serverById(chat.serverId) ?? activeServer;
-    if (server == null) {
+    final server = remoteForChat(chat);
+    if (server == null && !chat.isLiteRt) {
       statusMessage = L10n.t('Сначала добавьте сервер в настройках');
       notifyListeners();
       return;

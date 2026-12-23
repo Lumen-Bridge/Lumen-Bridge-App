@@ -11,6 +11,7 @@ import '../models.dart';
 import '../server_share.dart';
 import '../theme.dart';
 import '../widgets/colibri_panel.dart';
+import '../widgets/local_models.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/model_settings_sheet.dart';
 import '../widgets/params_sheet.dart';
@@ -275,6 +276,24 @@ class _SettingsBody extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 14),
+              if (supportsLiteRt) ...[
+                const _SectionHeader(title: 'На устройстве'),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.memory_rounded),
+                    title: const Text('LiteRT-LM'),
+                    subtitle: const Text(
+                      'Новый локальный чат и управление моделями',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () async {
+                      if (await chooseLocalModel(context) && context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    },
+                  ),
+                ),
+              ],
               const _SectionHeader(title: 'Как подключить сервер'),
               Card(
                 child: Padding(

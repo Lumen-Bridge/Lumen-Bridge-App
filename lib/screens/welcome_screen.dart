@@ -7,6 +7,7 @@ import '../l10n_text.dart';
 import '../models.dart';
 import '../widgets/bridge_mark.dart';
 import '../widgets/connection_status.dart';
+import '../widgets/local_models.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/relay_account_dialog.dart';
 import '../widgets/server_edit_dialog.dart';
@@ -145,6 +146,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         child: Column(
           children: [
             for (final action in <(IconData, String, VoidCallback)>[
+              if (supportsLiteRt)
+                (
+                  Icons.memory_rounded,
+                  'LiteRT-LM',
+                  () async {
+                    if (!await chooseLocalModel(context) || !context.mounted) {
+                      return;
+                    }
+                    if (widget.returnToChat) {
+                      Navigator.pop(context, true);
+                    } else {
+                      context.read<AppState>().completeSetup();
+                    }
+                  },
+                ),
               (Icons.key_rounded, 'Внешний API', _external),
               (Icons.cloud_outlined, 'Добавить аккаунт relay', _relay),
               (

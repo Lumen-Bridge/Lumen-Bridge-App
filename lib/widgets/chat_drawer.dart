@@ -85,11 +85,13 @@ class AppDrawer extends StatelessWidget {
             String source,
             int serverCount,
             bool hasServers,
+            bool local,
           })
         >((state) {
           final servers = state.servers;
           return (
             server: state.activeServer,
+            local: state.activeChat?.isLiteRt == true,
             source: sourceLabel(state.activeServer),
             offline: state.isOffline,
             serverCount: servers.length,
@@ -119,11 +121,13 @@ class AppDrawer extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       ConnectionStatus(
-                        source: server == null && header.hasServers
+                        source: header.local
+                            ? 'LiteRT-LM · CPU'
+                            : server == null && header.hasServers
                             ? L10n.t('не подключено')
                             : header.source,
-                        available: server != null,
-                        offline: header.offline,
+                        available: header.local || server != null,
+                        offline: !header.local && header.offline,
                       ),
                     ],
                   ),

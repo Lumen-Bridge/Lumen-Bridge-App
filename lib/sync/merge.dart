@@ -109,13 +109,14 @@ SyncMergeResult mergeSyncBundle({
     if (remoteChat.id.trim().isEmpty) continue;
 
     final mappedServer = serverMap[remoteChat.serverId];
-    if (mappedServer != null) {
+    if (!remoteChat.isLiteRt && mappedServer != null) {
       if (mappedServer != remoteChat.serverId) {
         result = result + const SyncMergeResult(serverIdsRemapped: 1);
       }
       remoteChat.serverId = mappedServer;
-    } else if (remoteChat.serverId.isEmpty ||
-        !data.servers.any((server) => server.id == remoteChat.serverId)) {
+    } else if (!remoteChat.isLiteRt &&
+        (remoteChat.serverId.isEmpty ||
+            !data.servers.any((server) => server.id == remoteChat.serverId))) {
       final fallback =
           data.activeServerId ??
           (data.servers.isNotEmpty ? data.servers.first.id : '');
@@ -187,7 +188,7 @@ _ChatMerge _mergeChat(ChatSession local, ChatSession remote) {
   final remoteNewer = remote.updatedAt.isAfter(local.updatedAt);
   if (remoteNewer) {
     local.title = remote.title;
-    local.model = remote.model;
+    if (!local.isLiteRt || remote.isLiteRt) local.model = remote.model;
     local.temperature = remote.temperature;
     local.topP = remote.topP;
     local.topK = remote.topK;
@@ -198,7 +199,9 @@ _ChatMerge _mergeChat(ChatSession local, ChatSession remote) {
     local.launch = remote.launch;
     local.pinned = remote.pinned;
     local.archived = remote.archived;
-    if (remote.serverId.isNotEmpty) local.serverId = remote.serverId;
+    if ((!local.isLiteRt || remote.isLiteRt) && remote.serverId.isNotEmpty) {
+      local.serverId = remote.serverId;
+    }
   }
 
   final localById = {for (final message in local.messages) message.id: message};

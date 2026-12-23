@@ -21,6 +21,7 @@ import 'history_store.dart';
 import 'import_options.dart';
 import 'keep_alive.dart';
 import 'l10n.dart';
+import 'litert_lm.dart';
 import 'model_catalog.dart';
 import 'models.dart';
 import 'plugin_client.dart';
@@ -498,6 +499,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Estimates how much of the model context window the chat already uses.
   /// Returns null while the context limit is unknown.
   ContextUsage? contextUsage(ChatSession chat) {
+    if (chat.isLiteRt) return null;
     final info = modelInfo(chat.serverId, chat.model);
     final server = serverById(chat.serverId);
     final managesModel = server?.supportsModelManagement ?? true;
@@ -576,6 +578,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (usage == null) return false;
     return estimateTokens(text) + imageCount * 256 > usage.remaining;
   }
+
+  /// Missing local weights must never cause a remote fallback.
+  ServerConfig? remoteForChat(ChatSession? chat) => chat?.isLiteRt == true
+      ? null
+      : serverById(chat?.serverId) ?? activeServer;
 
   ServerConfig? serverById(String? id) {
     if (id != null) {
@@ -901,7 +908,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Makes [server] active and checks that it is reachable.
   Future<ModelFetchResult> connectToServer(ServerConfig server) async {
     final chat = activeChat;
-    final switched = chat != null && chat.serverId != server.id;
+    final switched =
+        chat != null && !chat.isLiteRt && chat.serverId != server.id;
     data.activeServerId = server.id;
     if (switched) {
       // The open chat must follow the newly connected server; otherwise the
@@ -913,7 +921,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final result = await refreshModels(server);
-    if (result.error == null && chat != null && chat.model.isEmpty) {
+    if (result.error == null &&
+        chat != null &&
+        !chat.isLiteRt &&
+        chat.model.isEmpty) {
       final preferred = server.defaultModel.trim();
       if (preferred.isNotEmpty) {
         setChatModel(chat, preferred);

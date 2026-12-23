@@ -2231,6 +2231,10 @@ class ChatMessage {
 }
 
 class ChatSession {
+  // Reserved local source IDs never resolve to a network server.
+  static const localPrefix = 'litert-lm:';
+  bool get isLiteRt => serverId.startsWith(localPrefix);
+
   ChatSession({
     required this.id,
     this.title = 'Новый чат',

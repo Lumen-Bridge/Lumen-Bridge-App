@@ -548,12 +548,20 @@ class _EmptyChat extends StatelessWidget {
               ),
               const SizedBox(height: 7),
               Text(
-                server?.name ?? L10n.t('нет сервера'),
+                chat?.isLiteRt == true
+                    ? 'LiteRT-LM · CPU'
+                    : server?.name ?? L10n.t('нет сервера'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              if (server == null) ...[
+              if (chat?.isLiteRt == true) ...[
+                TextButton.icon(
+                  onPressed: onChooseModel,
+                  icon: const Icon(Icons.memory_rounded),
+                  label: Text(chat!.model),
+                ),
+              ] else if (server == null) ...[
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: onConnect,

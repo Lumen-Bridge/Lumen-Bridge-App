@@ -15,10 +15,18 @@ import java.io.File
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
+    private var liteRt: LiteRtChannel? = null
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        liteRt?.dispose()
+        liteRt = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
     private var pendingStartText: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        liteRt = LiteRtChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "lm_chat/keepalive",

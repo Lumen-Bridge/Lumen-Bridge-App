@@ -14,6 +14,7 @@ pluginManagement {
         // dl.google.com is unreachable from this network, use mirrors.
         maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }
         maven { url = uri("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/") }
+        google()
         mavenCentral()
         gradlePluginPortal()
     }

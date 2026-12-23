@@ -46,7 +46,7 @@ extension AppStateModels on AppState {
 
   /// Asks the bridge how much memory the current launch settings would need.
   Future<BridgeEstimateResult> estimateLaunch(ChatSession chat) async {
-    final server = serverById(chat.serverId) ?? activeServer;
+    final server = remoteForChat(chat);
     if (server == null || !server.hasBridge) {
       return const BridgeEstimateResult(error: 'Мостик не настроен');
     }
@@ -450,7 +450,7 @@ extension AppStateModels on AppState {
 
   /// Loads (or reloads) the chat model with the configured launch settings.
   Future<LaunchApplyResult> applyLaunchSettings(ChatSession chat) async {
-    final server = serverById(chat.serverId) ?? activeServer;
+    final server = remoteForChat(chat);
     if (server == null) {
       return const LaunchApplyResult(error: 'Сервер не найден');
     }
@@ -588,7 +588,7 @@ extension AppStateModels on AppState {
   }
 
   Future<String?> unloadChatModel(ChatSession chat) async {
-    final server = serverById(chat.serverId) ?? activeServer;
+    final server = remoteForChat(chat);
     if (server == null) return 'Сервер не найден';
     if (chat.model.isEmpty) return 'Модель не выбрана';
     await resolveTransport(server);

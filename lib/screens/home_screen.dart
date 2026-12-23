@@ -22,6 +22,7 @@ import '../widgets/context_indicator.dart';
 import '../widgets/generation_stats_sheet.dart';
 import '../widgets/import_preview_sheet.dart';
 import '../widgets/import_sheet.dart';
+import '../widgets/local_models.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/model_settings_sheet.dart';
@@ -96,6 +97,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _chooseModel() async {
+    final chat = context.read<AppState>().activeChat;
+    if (chat != null && chat.isLiteRt) {
+      if (await chooseLocalModel(context, chat: chat) && mounted) {
+        _inputFocus.requestFocus();
+      }
+      return;
+    }
     if (context.read<AppState>().servers.isEmpty) {
       await _connectSource();
       return;
@@ -1009,14 +1017,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             model: chat?.model ?? '',
             messageCount: chat?.messages.length ?? 0,
             sending: state.sending,
-            offline: state.isOffline,
-            checking: state.checkingConnection,
+            offline: chat?.isLiteRt != true && state.isOffline,
+            checking: chat?.isLiteRt != true && state.checkingConnection,
             sidebarCollapsed: state.data.sidebarCollapsed,
             sidebarWidth: state.data.sidebarWidth,
             responseFormatText: chat?.responseFormat.isText ?? true,
             canAttach: chat == null
                 ? true
-                : state.modelInfo(chat.serverId, chat.model)?.vision ?? true,
+                : !chat.isLiteRt &&
+                      (state.modelInfo(chat.serverId, chat.model)?.vision ??
+                          true),
           );
         });
     final chat = view.chat;
@@ -1032,13 +1042,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final wide = MediaQuery.sizeOf(context).width >= LumenStyle.desktop;
     final compact = AppDensity.isCompact(context);
-    final chatServer = state.serverById(chat?.serverId) ?? state.activeServer;
+    final chatServer = state.remoteForChat(chat);
 
     final small = MediaQuery.sizeOf(context).width < LumenStyle.phone;
     final source = context.select<AppState, String>(
-      (state) => sourceLabel(
-        state.serverById(state.activeChat?.serverId) ?? state.activeServer,
-      ),
+      (state) => state.activeChat?.isLiteRt == true
+          ? 'LiteRT-LM · CPU'
+          : sourceLabel(
+              state.serverById(state.activeChat?.serverId) ??
+                  state.activeServer,
+            ),
     );
 
     final appBar = _selectionMode && chat != null
@@ -1096,7 +1109,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: ConnectionStatus(
                               source: source,
-                              available: chatServer != null,
+                              available: chat.isLiteRt
+                                  ? supportsLiteRt
+                                  : chatServer != null,
                               offline: view.offline,
                               checking: view.checking,
                               title: chat.title,

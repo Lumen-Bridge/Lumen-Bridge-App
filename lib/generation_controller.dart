@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'api.dart';
+import 'litert_lm.dart';
 import 'models.dart';
 
 /// Owns per-chat transport clients, cancellation and the direct-vs-bridge
@@ -30,7 +33,7 @@ class GenerationController {
   /// Registers a generation and returns its stream. Registration is
   /// synchronous, so a second send sees the chat as busy immediately.
   Stream<ChatChunk> begin({
-    required ServerConfig server,
+    required ServerConfig? server,
     required ChatSession chat,
     required ChatMessage placeholder,
     required List<Map<String, dynamic>> history,
@@ -38,10 +41,12 @@ class GenerationController {
     void Function()? onJobChanged,
     void Function(bool)? onRetryChanged,
   }) {
-    final client = _clientFactory();
-    _clients[chat.id] = client;
     _generating.add(chat.id);
     _aborted.remove(chat.id);
+    if (chat.isLiteRt) return LiteRtLm.instance.generate(chat, history);
+    if (server == null) throw StateError('Missing remote provider');
+    final client = _clientFactory();
+    _clients[chat.id] = client;
     return _stream(
       client: client,
       server: server,
@@ -85,11 +90,17 @@ class GenerationController {
 
   void stop(String chatId) {
     _aborted.add(chatId);
+    if (!_clients.containsKey(chatId)) {
+      unawaited(LiteRtLm.instance.stop(chatId));
+    }
     final client = _clients[chatId];
     if (client != null) client.abort();
   }
 
   void dispose() {
+    for (final id in _generating.where((id) => !_clients.containsKey(id))) {
+      unawaited(LiteRtLm.instance.stop(id));
+    }
     for (final client in _clients.values) {
       client.close();
     }
