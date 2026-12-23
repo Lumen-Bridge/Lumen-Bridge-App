@@ -8,8 +8,8 @@ import '../models.dart';
 import '../screens/settings_screen.dart';
 import '../theme.dart';
 import 'bridge_mark.dart';
+import 'connection_status.dart';
 import 'export_sheet.dart';
-import 'model_picker.dart';
 
 class SidebarResizer extends StatelessWidget {
   const SidebarResizer({
@@ -82,6 +82,7 @@ class AppDrawer extends StatelessWidget {
           ({
             ServerConfig? server,
             bool offline,
+            String source,
             int serverCount,
             bool hasServers,
           })
@@ -89,6 +90,7 @@ class AppDrawer extends StatelessWidget {
           final servers = state.servers;
           return (
             server: state.activeServer,
+            source: sourceLabel(state.activeServer),
             offline: state.isOffline,
             serverCount: servers.length,
             hasServers: servers.isNotEmpty,
@@ -116,39 +118,12 @@ class AppDrawer extends StatelessWidget {
                         'Lumen Bridge',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: server == null
-                                  ? scheme.outline
-                                  : header.offline
-                                  ? scheme.error
-                                  : colors.success,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              server == null
-                                  ? (header.hasServers
-                                        ? 'не подключено'
-                                        : 'нет сервера')
-                                  : server.usesRelay
-                                  ? L10n.t('Подключено к реле')
-                                  : serverLabel(server),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
+                      ConnectionStatus(
+                        source: server == null && header.hasServers
+                            ? L10n.t('не подключено')
+                            : header.source,
+                        available: server != null,
+                        offline: header.offline,
                       ),
                     ],
                   ),

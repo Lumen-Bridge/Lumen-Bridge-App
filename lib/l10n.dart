@@ -518,6 +518,17 @@ class L10n {
     'Значения применяются к новым сообщениям': 'Values apply to new messages',
     'Сейчас:': 'Now:',
     'Авто': 'Auto',
+    'Проверка соединения': 'Checking connection',
+    'Подключить источник': 'Connect a source',
+    'Восстанавливаем соединение…': 'Reconnecting…',
+    'Выберите источник': 'Choose a source',
+    'Внешний API': 'External API',
+    'Выберите источник для первого чата. Его можно сменить в любое время.':
+        'Choose a source for your first chat. You can switch at any time.',
+    'Локальный режим без аккаунта': 'Local mode without an account',
+    'Настройки подключения': 'Connection settings',
+    'Нет совпадений. Измените запрос или фильтры.':
+        'No matches. Change the search or filters.',
     'нет сервера': 'No server',
     'OpenAI-совместимый': 'OpenAI-compatible',
     'Авто (определить при подключении)': 'Auto (detect on connect)',

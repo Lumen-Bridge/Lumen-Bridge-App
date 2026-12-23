@@ -48,6 +48,12 @@ extension AppStateGeneration on AppState {
     message.jobSeq = 0;
   }
 
+  void _reportBridgeRetry(ChatMessage message, bool retrying) {
+    if (_disposed || !message.streaming) return;
+    message.status = retrying ? 'Восстанавливаем соединение…' : null;
+    notifyListeners();
+  }
+
   Future<void> _resumeJob(
     ChatSession chat,
     ChatMessage message,
@@ -78,6 +84,7 @@ extension AppStateGeneration on AppState {
         message: message,
         since: message.jobSeq,
         onSeq: (next) => message.jobSeq = next,
+        onRetryChanged: (retrying) => _reportBridgeRetry(message, retrying),
       );
       await for (final chunk in stream) {
         if (chunk.usage != null) _applyUsage(message, chunk.usage!);
@@ -419,6 +426,7 @@ extension AppStateGeneration on AppState {
         notifyListeners();
       },
       onJobChanged: _scheduleSave,
+      onRetryChanged: (retrying) => _reportBridgeRetry(placeholder, retrying),
     );
     _startApprovals(server);
 

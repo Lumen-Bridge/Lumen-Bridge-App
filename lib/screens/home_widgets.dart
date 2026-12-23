@@ -29,42 +29,16 @@ class _OfflineBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.error.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.cloud_off_rounded, size: 18, color: scheme.error),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Нет связи с сервером',
-              style: TextStyle(fontSize: 12.5, color: scheme.onErrorContainer),
-            ),
-          ),
-          if (checking)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            TextButton(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-              child: const Text('Повторить'),
-            ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: ConnectionNotice(
+        message: 'Нет связи с сервером',
+        trailing: checking
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : TextButton(onPressed: onRetry, child: const Text('Повторить')),
       ),
     );
   }
@@ -373,6 +347,7 @@ class _PendingImages extends StatelessWidget {
 
 class _Composer extends StatelessWidget {
   const _Composer({
+    required this.focusNode,
     required this.controller,
     required this.sending,
     required this.onSend,
@@ -387,6 +362,7 @@ class _Composer extends StatelessWidget {
     required this.onChanged,
   });
 
+  final FocusNode focusNode;
   final TextEditingController controller;
   final bool sending;
   final VoidCallback onSend;
@@ -410,6 +386,7 @@ class _Composer extends StatelessWidget {
             defaultTargetPlatform == TargetPlatform.linux ||
             defaultTargetPlatform == TargetPlatform.macOS);
     final input = TextField(
+      focusNode: focusNode,
       controller: controller,
       minLines: 1,
       maxLines: 6,
@@ -430,7 +407,8 @@ class _Composer extends StatelessWidget {
         ),
       ),
     );
-    final spacious = MediaQuery.sizeOf(context).width >= 960 && !compact;
+    final spacious =
+        MediaQuery.sizeOf(context).width >= LumenStyle.desktop && !compact;
     final controls = Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -446,7 +424,9 @@ class _Composer extends StatelessWidget {
           tooltip: canAttach
               ? L10n.t('Прикрепить изображение')
               : L10n.t('Модель не поддерживает изображения'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: compact
+              ? VisualDensity.compact
+              : VisualDensity.standard,
         ),
         if (spacious) const Spacer() else Expanded(child: input),
         if (showVoice)
@@ -468,7 +448,9 @@ class _Composer extends StatelessWidget {
             tooltip: listening
                 ? L10n.t('Остановить голосовой ввод')
                 : L10n.t('Голосовой ввод'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: compact
+                ? VisualDensity.compact
+                : VisualDensity.standard,
           ),
         const SizedBox(width: 4),
         if (sending)
@@ -485,15 +467,24 @@ class _Composer extends StatelessWidget {
           ),
       ],
     );
-    return Container(
-      margin: compact
-          ? const EdgeInsets.fromLTRB(12, 4, 12, 6)
-          : const EdgeInsets.fromLTRB(12, 6, 12, 10),
-      padding: EdgeInsets.all(compact ? 4 : 6),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outline),
+    return ListenableBuilder(
+      listenable: focusNode,
+      builder: (context, child) => AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
+        margin: compact
+            ? const EdgeInsets.fromLTRB(12, 4, 12, 6)
+            : const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        padding: EdgeInsets.all(compact ? 4 : 6),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          borderRadius: LumenStyle.panel,
+          border: Border.all(
+            color: focusNode.hasFocus ? scheme.primary : scheme.outline,
+          ),
+        ),
+        child: child,
       ),
       child: SafeArea(
         top: false,
@@ -555,18 +546,26 @@ class _EmptyChat extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              if (chat != null) ...[
+              if (server == null) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Подключить источник'),
+                ),
+              ] else if (chat != null) ...[
                 const SizedBox(height: 16),
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   alignment: WrapAlignment.center,
                   children: [
-                    if (server != null)
-                      _StatusChip(
-                        icon: Icons.dns_outlined,
-                        label: serverLabel(server),
-                      ),
+                    _StatusChip(
+                      icon: Icons.dns_outlined,
+                      label: serverLabel(server),
+                    ),
                     _StatusChip(
                       icon: Icons.memory_rounded,
                       label: chat.model.isEmpty
@@ -629,9 +628,13 @@ class _StatusChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: scheme.onSurfaceVariant),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+            ),
           ),
         ],
       ),

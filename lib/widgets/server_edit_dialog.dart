@@ -11,7 +11,13 @@ import '../plugin_client.dart';
 import 'provider_editor.dart';
 
 class ServerEditDialog extends StatefulWidget {
-  const ServerEditDialog({super.key, this.server});
+  const ServerEditDialog({
+    super.key,
+    this.server,
+    this.initialProtocol = ServerProtocol.lmStudio,
+  });
+
+  final ServerProtocol initialProtocol;
 
   final ServerConfig? server;
 
@@ -56,13 +62,17 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: widget.server?.name ?? 'Мой ПК');
+    _name = TextEditingController(
+      text:
+          widget.server?.name ??
+          (widget.initialProtocol.isExternal ? 'API' : 'Мой ПК'),
+    );
     _url = TextEditingController(text: widget.server?.baseUrl ?? '');
     _key = TextEditingController(text: widget.server?.apiKey ?? '');
     _defaultModel = TextEditingController(
       text: widget.server?.defaultModel ?? '',
     );
-    _protocol = widget.server?.protocol ?? ServerProtocol.lmStudio;
+    _protocol = widget.server?.protocol ?? widget.initialProtocol;
     _bridgeAddress = widget.server?.bridgeUrl.trim() ?? '';
     _bridgeEnabled = _bridgeAddress.isNotEmpty;
     _chatViaBridge = widget.server?.chatViaBridge ?? true;

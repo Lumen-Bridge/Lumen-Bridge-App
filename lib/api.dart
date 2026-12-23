@@ -815,6 +815,7 @@ class LmClient {
     String? jobId,
     void Function(String job)? onJob,
     void Function(int next)? onSeq,
+    void Function(bool reconnecting)? onRetryChanged,
   }) async* {
     _ensureBridgeSafe(server);
     _cancelled = false;
@@ -884,7 +885,13 @@ class LmClient {
     _activeJob = job;
     _activeJobServer = server;
     onJob?.call(job);
-    yield* _pollBridgeJob(server, job, since: 0, onSeq: onSeq);
+    yield* _pollBridgeJob(
+      server,
+      job,
+      since: 0,
+      onSeq: onSeq,
+      onRetryChanged: onRetryChanged,
+    );
   }
 
   /// Re-attaches to a job that was started earlier (for example before the
@@ -894,12 +901,19 @@ class LmClient {
     String job, {
     int since = 0,
     void Function(int next)? onSeq,
+    void Function(bool reconnecting)? onRetryChanged,
   }) async* {
     _ensureBridgeSafe(server);
     _cancelled = false;
     _activeJob = job;
     _activeJobServer = server;
-    yield* _pollBridgeJob(server, job, since: since, onSeq: onSeq);
+    yield* _pollBridgeJob(
+      server,
+      job,
+      since: since,
+      onSeq: onSeq,
+      onRetryChanged: onRetryChanged,
+    );
   }
 
   Stream<ChatChunk> _pollBridgeJob(
@@ -907,10 +921,18 @@ class LmClient {
     String job, {
     required int since,
     void Function(int next)? onSeq,
+    void Function(bool reconnecting)? onRetryChanged,
   }) async* {
     var next = since;
     DateTime? retryingSince;
     var delay = bridgeRetryMinDelay;
+    var reconnecting = false;
+    void reportRetry(bool value) {
+      if (value == reconnecting) return;
+      reconnecting = value;
+      onRetryChanged?.call(value);
+    }
+
     try {
       while (!_cancelled) {
         http.Response response;
@@ -925,6 +947,7 @@ class LmClient {
           if (_cancelled) return;
           final started = retryingSince ??= DateTime.now();
           if (!_bridgeRetryAllowed(started)) rethrow;
+          reportRetry(true);
           if (!await _bridgePause(delay)) return;
           delay = _nextBridgeDelay(delay);
           continue;
@@ -939,11 +962,13 @@ class LmClient {
           }
           // Keep `next` unchanged: after the outage the job continues from
           // the last event the app has actually shown.
+          reportRetry(true);
           if (!await _bridgePause(delay)) return;
           delay = _nextBridgeDelay(delay);
           continue;
         }
 
+        reportRetry(false);
         retryingSince = null;
         delay = bridgeRetryMinDelay;
         final decoded = _decodeBridge(_bodyText(response));
@@ -996,6 +1021,7 @@ class LmClient {
     } finally {
       _activeJob = null;
       _activeJobServer = null;
+      reportRetry(false);
     }
   }
 

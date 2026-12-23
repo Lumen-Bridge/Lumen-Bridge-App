@@ -59,6 +59,22 @@ class AppColors extends ThemeExtension<AppColors> {
 
 const Color _seed = Color(0xFF27B5A4);
 
+/// Shared chat geometry and reading styles, in logical pixels.
+abstract final class LumenStyle {
+  static const phone = 520.0;
+  static const desktop = 960.0;
+  static const readingWidth = 800.0;
+  static const control = BorderRadius.all(Radius.circular(12));
+  static const panel = BorderRadius.all(Radius.circular(18));
+  static const touch = Size.square(48);
+  static TextStyle message(BuildContext context) =>
+      Theme.of(context).textTheme.bodyLarge!.copyWith(
+        fontSize: AppDensity.isCompact(context) ? 15 : 16,
+        height: 1.5,
+        color: Theme.of(context).colorScheme.onSurface,
+      );
+}
+
 /// Compactness flags shared by widgets that cannot rely on [VisualDensity]
 /// alone (message spacing, list padding, composer margins).
 class AppDensity extends ThemeExtension<AppDensity> {
@@ -204,9 +220,9 @@ ThemeData buildTheme(
   final compact = density == UiDensity.compact;
   final scheme = isDark ? _darkScheme() : _lightScheme();
   final textTheme = _textTheme(brightness, fontFamily);
-  final background = scheme.surfaceContainerLowest;
+  final background = isDark ? scheme.surface : const Color(0xFFFAFBFC);
   final outline = scheme.outlineVariant.withValues(alpha: 0.7);
-  final radius = BorderRadius.circular(14);
+  const radius = LumenStyle.control;
 
   return ThemeData(
     useMaterial3: true,
@@ -287,9 +303,7 @@ ThemeData buildTheme(
         borderRadius: radius,
         borderSide: BorderSide(color: scheme.primary, width: 1.4),
       ),
-      hintStyle: textTheme.bodyMedium?.copyWith(
-        color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-      ),
+      hintStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
       labelStyle: textTheme.bodyMedium?.copyWith(
         color: scheme.onSurfaceVariant,
       ),
@@ -300,7 +314,7 @@ ThemeData buildTheme(
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: LumenStyle.panel,
         side: BorderSide(color: outline.withValues(alpha: 0.55)),
       ),
     ),
@@ -323,7 +337,7 @@ ThemeData buildTheme(
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: Size(0, compact ? 40 : 46),
+        minimumSize: Size(0, compact ? 40 : 48),
         padding: EdgeInsets.symmetric(
           horizontal: 20,
           vertical: compact ? 9 : 12,
@@ -382,7 +396,7 @@ ThemeData buildTheme(
       color: scheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: radius),
       textStyle: textTheme.bodyMedium,
     ),
     tooltipTheme: TooltipThemeData(
@@ -400,7 +414,7 @@ ThemeData buildTheme(
       backgroundColor: scheme.surfaceContainerHighest,
       contentTextStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
       actionTextColor: scheme.primary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: radius),
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     ),
     scrollbarTheme: ScrollbarThemeData(

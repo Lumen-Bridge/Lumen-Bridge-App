@@ -36,6 +36,7 @@ class GenerationController {
     required List<Map<String, dynamic>> history,
     required void Function(String message) onBridgeUnsupported,
     void Function()? onJobChanged,
+    void Function(bool)? onRetryChanged,
   }) {
     final client = _clientFactory();
     _clients[chat.id] = client;
@@ -49,6 +50,7 @@ class GenerationController {
       history: history,
       onBridgeUnsupported: onBridgeUnsupported,
       onJobChanged: onJobChanged,
+      onRetryChanged: onRetryChanged,
     );
   }
 
@@ -59,6 +61,7 @@ class GenerationController {
     required ChatMessage message,
     required int since,
     required void Function(int next) onSeq,
+    void Function(bool)? onRetryChanged,
   }) {
     final client = _clientFactory();
     _clients[chat.id] = client;
@@ -69,6 +72,7 @@ class GenerationController {
       message.jobId!,
       since: since,
       onSeq: onSeq,
+      onRetryChanged: onRetryChanged,
     );
   }
 
@@ -102,6 +106,7 @@ class GenerationController {
     required List<Map<String, dynamic>> history,
     required void Function(String message) onBridgeUnsupported,
     void Function()? onJobChanged,
+    void Function(bool)? onRetryChanged,
   }) async* {
     // External providers have no LM Studio bridge, model loader or MCP
     // integrations: stream through the protocol-specific adapter directly.
@@ -182,6 +187,7 @@ class GenerationController {
             onJobChanged?.call();
           },
           onSeq: (next) => placeholder.jobSeq = next,
+          onRetryChanged: onRetryChanged,
         )) {
           started = true;
           yield chunk;

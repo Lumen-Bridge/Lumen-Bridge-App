@@ -173,7 +173,7 @@ class ChatViewportState extends State<ChatViewport> {
     });
     if (!_controller.hasClients) return;
     final target = _controller.position.maxScrollExtent;
-    if (animate) {
+    if (animate && !MediaQuery.disableAnimationsOf(context)) {
       _controller.animateTo(
         target,
         duration: const Duration(milliseconds: 220),

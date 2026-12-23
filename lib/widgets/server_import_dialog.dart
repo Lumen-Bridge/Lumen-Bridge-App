@@ -7,7 +7,7 @@ import '../l10n_text.dart';
 import '../server_share.dart';
 import 'model_picker.dart';
 
-Future<void> showServerImportDialog(
+Future<bool> showServerImportDialog(
   BuildContext context, {
   String? initialCode,
 }) async {
@@ -15,8 +15,8 @@ Future<void> showServerImportDialog(
     context: context,
     builder: (_) => _ImportCodeDialog(initialCode: initialCode),
   );
-  if (bundle == null || !context.mounted) return;
-  await _showPreview(context, bundle);
+  if (bundle == null || !context.mounted) return false;
+  return _showPreview(context, bundle);
 }
 
 class _ImportCodeDialog extends StatefulWidget {
@@ -120,7 +120,7 @@ class _ImportCodeDialogState extends State<_ImportCodeDialog> {
   }
 }
 
-Future<void> _showPreview(
+Future<bool> _showPreview(
   BuildContext context,
   SharedServerBundle bundle,
 ) async {
@@ -221,10 +221,10 @@ Future<void> _showPreview(
       );
     },
   );
-  if (accepted != true || !context.mounted) return;
+  if (accepted != true || !context.mounted) return false;
 
   final result = context.read<AppState>().importSharedServers(bundle);
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   final parts = <String>[];
   if (result.added > 0) {
     parts.add(L10n.tf('добавлено: {count}', {'count': result.added}));
@@ -246,4 +246,5 @@ Future<void> _showPreview(
         ),
       ),
     );
+  return true;
 }

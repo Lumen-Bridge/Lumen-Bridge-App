@@ -104,7 +104,9 @@ class MessageBubble extends StatelessWidget {
             onLongPress: selectionMode ? null : onStartSelection,
             onTap: selectionMode ? onToggleSelection : null,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
               decoration: BoxDecoration(
                 color: selectionMode && selected
                     ? scheme.primary.withValues(alpha: 0.07)
@@ -135,7 +137,7 @@ class MessageBubble extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: LumenStyle.panel,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -145,11 +147,7 @@ class MessageBubble extends StatelessWidget {
                 if (message.content.trim().isNotEmpty)
                   SelectableText(
                     message.content,
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 15,
-                      height: 1.4,
-                    ),
+                    style: LumenStyle.message(context),
                   ),
               ],
             ),
@@ -213,7 +211,7 @@ class MessageBubble extends StatelessWidget {
       padding: EdgeInsets.only(
         top: compact ? 8 : 12,
         bottom: compact ? 2 : 4,
-        right: MediaQuery.sizeOf(context).width < 520 ? 0 : 24,
+        right: MediaQuery.sizeOf(context).width < LumenStyle.phone ? 0 : 24,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,18 +228,16 @@ class MessageBubble extends StatelessWidget {
             message.streaming
                 ? SelectableText(
                     '${message.displayContent} ▍',
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.5,
-                      color: scheme.onSurface,
-                    ),
+                    style: LumenStyle.message(context),
                   )
-                : MarkdownView(message.displayContent)
-          else if (message.streaming)
+                : MarkdownView(message.displayContent),
+          if (message.streaming && (!hasContent || message.status != null))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: message.status == null
-                  ? const _TypingDots()
+                  ? MediaQuery.disableAnimationsOf(context)
+                        ? const Text('Модель печатает…')
+                        : const _TypingDots()
                   : _StatusLine(text: message.status!),
             ),
           if (message.streaming) _LiveStats(message: message),
@@ -793,9 +789,13 @@ class _BubbleAction extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon, size: 18),
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       padding: const EdgeInsets.all(8),
-      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+      constraints: BoxConstraints.tight(
+        MediaQuery.sizeOf(context).width < LumenStyle.phone
+            ? LumenStyle.touch
+            : const Size.square(36),
+      ),
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
   }
@@ -1310,15 +1310,16 @@ class _ReasoningPanelState extends State<_ReasoningPanel> {
                     color: scheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Размышления',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
+                  Expanded(
+                    child: Text(
+                      'Размышления',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   Icon(
                     _expanded
                         ? Icons.keyboard_arrow_up_rounded
@@ -1365,7 +1366,9 @@ class _StatusLine extends StatelessWidget {
           child: CircularProgressIndicator(strokeWidth: 2, color: color),
         ),
         const SizedBox(width: 8),
-        Text(text, style: TextStyle(fontSize: 13, color: color)),
+        Flexible(
+          child: Text(text, style: TextStyle(fontSize: 13, color: color)),
+        ),
       ],
     );
   }

@@ -22,7 +22,7 @@ class MarkdownView extends StatelessWidget {
       data: data,
       selectable: true,
       styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-        p: body.copyWith(fontSize: 15, height: 1.5, color: scheme.onSurface),
+        p: LumenStyle.message(context),
         h1: body.copyWith(
           fontSize: 22,
           fontWeight: FontWeight.w700,
@@ -52,7 +52,7 @@ class MarkdownView extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         blockquotePadding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
-        listBullet: body.copyWith(fontSize: 15, color: scheme.onSurface),
+        listBullet: LumenStyle.message(context),
         tableBorder: TableBorder.all(
           color: scheme.outlineVariant,
           borderRadius: BorderRadius.circular(8),

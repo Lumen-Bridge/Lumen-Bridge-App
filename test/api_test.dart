@@ -1214,8 +1214,12 @@ void main() {
     );
     addTearDown(client.close);
 
-    final chunks = await client.streamBridgeJob(config, 'job-test').toList();
+    final transitions = <bool>[];
+    final chunks = await client
+        .streamBridgeJob(config, 'job-test', onRetryChanged: transitions.add)
+        .toList();
 
+    expect(transitions, [true, false]);
     expect(bridgeFailAtSeq, -1);
     expect(chunks.map((c) => c.content).join(), 'Привет');
     expect(chunks.where((c) => c.content == 'При').length, 1);

@@ -1,9 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../l10n_text.dart';
 import '../models.dart';
+import '../widgets/bridge_mark.dart';
+import '../widgets/connection_status.dart';
+import '../widgets/relay_account_dialog.dart';
+import '../widgets/server_edit_dialog.dart';
+import '../widgets/server_import_dialog.dart';
+import 'qr_scan_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -15,8 +22,83 @@ class WelcomeScreen extends StatefulWidget {
 class _WelcomeScreenState extends State<WelcomeScreen> {
   final _url = TextEditingController();
   final _key = TextEditingController();
+  bool _local = false;
   bool _busy = false;
   String? _error;
+
+  Future<void> _external() async {
+    final server = await showDialog<ServerConfig>(
+      context: context,
+      builder: (_) =>
+          const ServerEditDialog(initialProtocol: ServerProtocol.openAiChat),
+    );
+    if (!mounted || server == null) return;
+    context.read<AppState>()
+      ..addServer(server)
+      ..setActiveServer(server.id)
+      ..completeSetup();
+  }
+
+  Future<void> _relay() async {
+    final result = await showRelayAccountDialog(context);
+    if (mounted && result != null) _later();
+  }
+
+  Future<void> _import({bool scan = false}) async {
+    String? code;
+    if (scan) {
+      code = await Navigator.of(
+        context,
+      ).push<String>(MaterialPageRoute(builder: (_) => const QrScanScreen()));
+      if (!mounted || code == null) return;
+    }
+    if (await showServerImportDialog(context, initialCode: code) && mounted) {
+      _later();
+    }
+  }
+
+  Widget _sources(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Выберите источник', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        onPressed: () => setState(() => _local = true),
+        icon: const Icon(Icons.computer_outlined),
+        label: const Text('LM Studio или colibri'),
+      ),
+      const SizedBox(height: 12),
+      Card(
+        child: Column(
+          children: [
+            for (final action in <(IconData, String, VoidCallback)>[
+              (Icons.key_rounded, 'Внешний API', _external),
+              (Icons.cloud_outlined, 'Добавить аккаунт relay', _relay),
+              (
+                Icons.download_rounded,
+                'Импортировать по коду',
+                () => _import(),
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                (
+                  Icons.qr_code_scanner,
+                  'Сканировать QR',
+                  () => _import(scan: true),
+                ),
+            ])
+              ListTile(
+                leading: Icon(action.$1),
+                title: Text(action.$2),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: action.$3,
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      TextButton(onPressed: _later, child: const Text('Настроить позже')),
+    ],
+  );
 
   @override
   void dispose() {
@@ -35,6 +117,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final server = ServerConfig(
       id: newId(),
       name: 'Мой ПК',
+      protocol: ServerProtocol.auto,
       baseUrl: address,
       apiKey: _key.text.trim(),
     );
@@ -82,7 +165,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 980;
             final intro = _IntroPanel(wide: wide);
-            final form = _buildForm(context, scheme);
+            final form = _local
+                ? _buildForm(context, scheme)
+                : _sources(context);
 
             if (wide) {
               return Row(
@@ -152,6 +237,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _busy ? null : () => setState(() => _local = false),
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: const Text('Выберите источник'),
+          ),
+        ),
         Text(
           'Подключение к серверу',
           style: Theme.of(context).textTheme.titleLarge,
@@ -166,6 +259,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         const SizedBox(height: 20),
         TextField(
           controller: _url,
+          enabled: !_busy,
           keyboardType: TextInputType.url,
           autocorrect: false,
           decoration: InputDecoration(
@@ -177,6 +271,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _key,
+          enabled: !_busy,
           obscureText: true,
           decoration: InputDecoration(
             labelText: L10n.t('API-токен (необязательно)'),
@@ -185,31 +280,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: scheme.errorContainer.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: scheme.error.withValues(alpha: 0.35)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.error_outline, size: 18, color: scheme.error),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.4,
-                      color: scheme.onErrorContainer,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ConnectionNotice(message: _error!),
         ],
         const SizedBox(height: 18),
         SizedBox(
@@ -295,19 +366,7 @@ class _IntroPanel extends StatelessWidget {
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [scheme.primary, scheme.tertiary],
-            ),
-          ),
-          child: Icon(Icons.forum_rounded, size: 36, color: scheme.onPrimary),
-        ),
+        const BridgeMark(width: 76),
         const SizedBox(height: 22),
         Text(
           'Lumen Bridge',
@@ -316,8 +375,7 @@ class _IntroPanel extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Общайтесь с моделями, которые запущены на вашем компьютере. '
-          'Запросы не покидают домашнюю сеть.',
+          'Выберите источник для первого чата. Его можно сменить в любое время.',
           textAlign: wide ? TextAlign.start : TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(height: 1.5, color: scheme.onSurfaceVariant),
@@ -326,7 +384,7 @@ class _IntroPanel extends StatelessWidget {
           const SizedBox(height: 28),
           const _Benefit(
             icon: Icons.lock_outline_rounded,
-            text: 'Без облака и аккаунтов',
+            text: 'Локальный режим без аккаунта',
           ),
           const SizedBox(height: 12),
           const _Benefit(

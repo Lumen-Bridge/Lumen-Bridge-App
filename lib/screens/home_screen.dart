@@ -17,6 +17,7 @@ import '../widgets/bridge_mark.dart';
 import '../widgets/chat_drawer.dart';
 import '../widgets/chat_viewport.dart';
 import '../widgets/colibri_panel.dart';
+import '../widgets/connection_status.dart';
 import '../widgets/context_indicator.dart';
 import '../widgets/generation_stats_sheet.dart';
 import '../widgets/import_preview_sheet.dart';
@@ -40,6 +41,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _input = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scrollMemory = ChatScrollMemory();
   final _viewport = ChatViewportController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -246,7 +248,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return true;
     }
     if (control && key == PhysicalKeyboardKey.keyB) {
-      if (MediaQuery.sizeOf(context).width >= 960) {
+      if (MediaQuery.sizeOf(context).width >= LumenStyle.desktop) {
         context.read<AppState>().toggleSidebar();
       }
       return true;
@@ -274,7 +276,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _focusSearch() {
-    final wide = MediaQuery.sizeOf(context).width >= 960;
+    final wide = MediaQuery.sizeOf(context).width >= LumenStyle.desktop;
     if (wide) {
       final state = context.read<AppState>();
       if (state.data.sidebarCollapsed) {
@@ -331,6 +333,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _voice.removeListener(_onVoiceChanged);
     _voice.dispose();
+    _inputFocus.dispose();
     _input.dispose();
     super.dispose();
   }
@@ -999,20 +1002,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _selectedMessageIds.clear();
     }
 
-    final wide = MediaQuery.sizeOf(context).width >= 960;
+    final wide = MediaQuery.sizeOf(context).width >= LumenStyle.desktop;
     final compact = AppDensity.isCompact(context);
     final chatServer = state.serverById(chat?.serverId) ?? state.activeServer;
 
-    final small = MediaQuery.sizeOf(context).width < 520;
-    final source = context.select<AppState, String>((state) {
-      final server =
-          state.serverById(state.activeChat?.serverId) ?? state.activeServer;
-      if (server == null) return L10n.t('нет сервера');
-      final route = server.usesRelay
-          ? 'Relay'
-          : L10n.t(serverProtocolLabel(server.effectiveProtocol));
-      return '${server.name} · $route';
-    });
+    final small = MediaQuery.sizeOf(context).width < LumenStyle.phone;
+    final source = context.select<AppState, String>(
+      (state) => sourceLabel(
+        state.serverById(state.activeChat?.serverId) ?? state.activeServer,
+      ),
+    );
 
     final appBar = _selectionMode && chat != null
         ? _selectionAppBar(state, chat, _selectedMessages(chat))
@@ -1025,7 +1024,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   )
                 : null,
             titleSpacing: small ? 0 : 16,
-            toolbarHeight: compact ? 60 : 68,
+            toolbarHeight:
+                (compact ? 60.0 : 68.0) +
+                (MediaQuery.textScalerOf(context).scale(30) - 30).clamp(0, 60),
             shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
             title: chat == null
                 ? const Text('Lumen Bridge')
@@ -1035,7 +1036,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     children: [
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () => showModelPicker(context),
+                        onTap: () async {
+                          if (state.servers.isEmpty) {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SettingsScreen(),
+                              ),
+                            );
+                            return;
+                          }
+                          if (await showModelPicker(context) && mounted) {
+                            _inputFocus.requestFocus();
+                          }
+                        },
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1065,32 +1078,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           onTap: () => _rename(chat),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.circle,
-                                  size: 8,
-                                  color: view.offline
-                                      ? scheme.error
-                                      : chatServer == null || view.checking
-                                      ? scheme.outline
-                                      : scheme.primary,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    '$source · ${chat.title}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      height: 1.25,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            child: ConnectionStatus(
+                              source: source,
+                              available: chatServer != null,
+                              offline: view.offline,
+                              checking: view.checking,
+                              title: chat.title,
                             ),
                           ),
                         ),
@@ -1187,7 +1180,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? const SizedBox.shrink()
         : Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 920),
+              constraints: const BoxConstraints(
+                maxWidth: LumenStyle.readingWidth,
+              ),
               child: Column(
                 children: [
                   const UpdateBanner(),
@@ -1396,6 +1391,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onTap: () => showContextDetails(context, contextInfo),
                     ),
                   _Composer(
+                    focusNode: _inputFocus,
                     controller: _input,
                     sending: view.sending,
                     onSend: _send,
