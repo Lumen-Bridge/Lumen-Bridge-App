@@ -1,6 +1,29 @@
 part of 'app_state.dart';
 
 extension AppStateChats on AppState {
+  /// Apply a confirmed setup choice without redirecting an existing conversation.
+  bool prepareFirstChat(
+    ServerConfig server,
+    String model, {
+    required bool addServerProfile,
+  }) {
+    if (server.relayAccessLost) return false;
+    if (addServerProfile) {
+      addServer(server);
+    } else if (serverById(server.id) == null) {
+      return false;
+    }
+    final current = activeChat;
+    if (current == null || current.messages.isNotEmpty) {
+      setActiveServer(server.id);
+      newChat();
+    }
+    final chat = activeChat!;
+    setChatServer(chat, server);
+    setChatModel(chat, model);
+    return true;
+  }
+
   ChatSession newChat() {
     final server = activeServer;
     final models = server == null

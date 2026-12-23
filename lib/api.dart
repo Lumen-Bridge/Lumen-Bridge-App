@@ -396,14 +396,20 @@ class LmClient {
         return _parseModels(decoded['models'] as List);
       }
     } else if (response.statusCode != 404 && response.statusCode != 405) {
-      throw ApiException(_httpError(response.statusCode, response.body));
+      throw ApiException(
+        _httpError(response.statusCode, response.body),
+        statusCode: response.statusCode,
+      );
     }
 
     final compat = await _clientFor(server)
         .get(server.modelsUri, headers: _headers(server))
         .timeout(const Duration(seconds: 20));
     if (compat.statusCode != 200) {
-      throw ApiException(_httpError(compat.statusCode, compat.body));
+      throw ApiException(
+        _httpError(compat.statusCode, compat.body),
+        statusCode: compat.statusCode,
+      );
     }
     final decoded = jsonDecode(utf8.decode(compat.bodyBytes));
     final list = decoded is Map ? decoded['data'] : decoded;

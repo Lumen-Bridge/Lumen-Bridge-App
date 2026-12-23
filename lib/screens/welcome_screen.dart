@@ -7,13 +7,16 @@ import '../l10n_text.dart';
 import '../models.dart';
 import '../widgets/bridge_mark.dart';
 import '../widgets/connection_status.dart';
+import '../widgets/model_picker.dart';
 import '../widgets/relay_account_dialog.dart';
 import '../widgets/server_edit_dialog.dart';
 import '../widgets/server_import_dialog.dart';
 import 'qr_scan_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key});
+  const WelcomeScreen({super.key, this.returnToChat = false});
+
+  final bool returnToChat;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -23,25 +26,66 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   final _url = TextEditingController();
   final _key = TextEditingController();
   bool _local = false;
-  bool _busy = false;
   String? _error;
+  String? _sourceNotice;
+  ServerConfig? _externalDraft;
+  List<ServerConfig> _saved = const [];
 
   Future<void> _external() async {
     final server = await showDialog<ServerConfig>(
       context: context,
-      builder: (_) =>
-          const ServerEditDialog(initialProtocol: ServerProtocol.openAiChat),
+      builder: (_) => ServerEditDialog(
+        server: _externalDraft,
+        initialProtocol: ServerProtocol.openAiChat,
+      ),
     );
     if (!mounted || server == null) return;
-    context.read<AppState>()
-      ..addServer(server)
-      ..setActiveServer(server.id)
-      ..completeSetup();
+    _externalDraft = server;
+    await _choose(server, draft: true);
   }
 
   Future<void> _relay() async {
     final result = await showRelayAccountDialog(context);
-    if (mounted && result != null) _later();
+    if (!mounted || result == null) return;
+    final devices = context
+        .read<AppState>()
+        .servers
+        .where((s) => s.relayAccountId == result.account?.id)
+        .toList();
+    await _savedSources(devices, relay: true);
+  }
+
+  Future<void> _savedSources(
+    List<ServerConfig> servers, {
+    bool relay = false,
+  }) async {
+    setState(() {
+      _saved = context.read<AppState>().servers;
+      _sourceNotice = relay && servers.isEmpty
+          ? 'У аккаунта Relay пока нет доступных устройств.'
+          : null;
+    });
+    if (servers.length == 1) await _choose(servers.single);
+  }
+
+  Future<void> _choose(ServerConfig server, {bool draft = false}) async {
+    FocusScope.of(context).unfocus();
+    final choice = await pickModel(context, setupServer: server);
+    if (!mounted || choice == null) return;
+    _finish(server, choice.model, draft: draft);
+  }
+
+  void _finish(ServerConfig server, String model, {required bool draft}) {
+    final state = context.read<AppState>();
+    if (!state.prepareFirstChat(server, model, addServerProfile: draft)) {
+      setState(() => _saved = state.servers);
+      return;
+    }
+    if (widget.returnToChat) {
+      Navigator.pop(context, model.isNotEmpty);
+    } else {
+      state.completeSetup();
+    }
   }
 
   Future<void> _import({bool scan = false}) async {
@@ -53,15 +97,44 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (!mounted || code == null) return;
     }
     if (await showServerImportDialog(context, initialCode: code) && mounted) {
-      _later();
+      await _savedSources(context.read<AppState>().servers);
     }
   }
 
   Widget _sources(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const SetupStep(1),
       Text('Выберите источник', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 16),
+      if (_sourceNotice != null)
+        ConnectionNotice(message: _sourceNotice!, error: false),
+      if (_saved.isNotEmpty) ...[
+        Text(
+          'Сохранённые подключения',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: [
+              for (final server in _saved)
+                ListTile(
+                  leading: const Icon(Icons.dns_outlined),
+                  title: Text(server.name),
+                  subtitle: Text(
+                    server.usesRelay
+                        ? 'Relay'
+                        : serverProtocolLabel(server.effectiveProtocol),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _choose(server),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
       FilledButton.icon(
         onPressed: () => setState(() => _local = true),
         icon: const Icon(Icons.computer_outlined),
@@ -113,7 +186,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       setState(() => _error = 'Укажите адрес компьютера');
       return;
     }
-    final state = context.read<AppState>();
     final server = ServerConfig(
       id: newId(),
       name: 'Мой ПК',
@@ -121,113 +193,105 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       baseUrl: address,
       apiKey: _key.text.trim(),
     );
-    final security = server.securityError;
-    if (security != null) {
-      setState(() => _error = security);
+    final error = server.addressError ?? server.securityError;
+    setState(() => _error = error);
+    if (error != null) return;
+    if (skipCheck) {
+      _finish(server, '', draft: true);
       return;
     }
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-
-    if (!skipCheck) {
-      final result = await state.refreshModels(server);
-      if (!mounted) return;
-      if (result.error != null) {
-        setState(() {
-          _busy = false;
-          _error = result.error;
-        });
-        return;
-      }
-    }
-
-    if (!mounted) return;
-    state.addServer(server);
-    state.setActiveServer(server.id);
-    state.completeSetup();
+    await _choose(server, draft: true);
   }
 
   void _later() {
-    final state = context.read<AppState>();
-    state.completeSetup();
+    if (widget.returnToChat) {
+      Navigator.pop(context, false);
+    } else {
+      context.read<AppState>().completeSetup();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 980;
-            final intro = _IntroPanel(wide: wide);
-            final form = _local
-                ? _buildForm(context, scheme)
-                : _sources(context);
+    return PopScope(
+      canPop: !_local,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _local) setState(() => _local = false);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 980;
+              final intro = _IntroPanel(wide: wide);
+              final form = _local
+                  ? _buildForm(context, scheme)
+                  : _sources(context);
 
-            if (wide) {
-              return Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            scheme.surfaceContainerLow,
-                            scheme.surfaceContainerLowest,
-                          ],
+              if (wide) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              scheme.surfaceContainerLow,
+                              scheme.surfaceContainerLowest,
+                            ],
+                          ),
+                          border: Border(
+                            right: BorderSide(
+                              color: scheme.outlineVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
+                          ),
                         ),
-                        border: Border(
-                          right: BorderSide(
-                            color: scheme.outlineVariant.withValues(alpha: 0.6),
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(48),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 430),
+                              child: intro,
+                            ),
                           ),
                         ),
                       ),
+                    ),
+                    Expanded(
                       child: Center(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(48),
+                          padding: const EdgeInsets.all(40),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 430),
-                            child: intro,
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: form,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(40),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: form,
-                        ),
-                      ),
+                  ],
+                );
+              }
+
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [intro, const SizedBox(height: 28), form],
                     ),
                   ),
-                ],
-              );
-            }
-
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [intro, const SizedBox(height: 28), form],
-                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -237,10 +301,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SetupStep(2),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: _busy ? null : () => setState(() => _local = false),
+            onPressed: () => setState(() => _local = false),
             icon: const Icon(Icons.arrow_back_rounded),
             label: const Text('Выберите источник'),
           ),
@@ -259,7 +324,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         const SizedBox(height: 20),
         TextField(
           controller: _url,
-          enabled: !_busy,
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          textInputAction: TextInputAction.next,
           keyboardType: TextInputType.url,
           autocorrect: false,
           decoration: InputDecoration(
@@ -271,7 +339,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _key,
-          enabled: !_busy,
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          onSubmitted: (_) => _connect(),
+          enableSuggestions: false,
+          autocorrect: false,
           obscureText: true,
           decoration: InputDecoration(
             labelText: L10n.t('API-токен (необязательно)'),
@@ -286,14 +359,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         SizedBox(
           height: 50,
           child: FilledButton(
-            onPressed: _busy ? null : () => _connect(),
-            child: _busy
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Подключиться', style: TextStyle(fontSize: 15)),
+            onPressed: () => _connect(),
+            child: const Text('Подключиться', style: TextStyle(fontSize: 15)),
           ),
         ),
         const SizedBox(height: 6),
@@ -303,48 +370,29 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           runSpacing: 4,
           children: [
             TextButton(
-              onPressed: _busy ? null : () => _connect(skipCheck: true),
+              onPressed: () => _connect(skipCheck: true),
               child: const Text('Сохранить без проверки'),
             ),
-            TextButton(
-              onPressed: _busy ? null : _later,
-              child: const Text('Настроить позже'),
-            ),
+            TextButton(onPressed: _later, child: const Text('Настроить позже')),
           ],
         ),
         const SizedBox(height: 18),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.lightbulb_outline_rounded,
-                      size: 18,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'LM Studio или colibri',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'LM Studio: Developer → Start Server (порт 1234), '
-                  'разрешите доступ по локальной сети.\n'
-                  'colibri: `coli serve --host 0.0.0.0 --port 8000 '
-                  '--api-key ...`.\n'
-                  'IP на Ubuntu: hostname -I. Телефон и ПК — в одной Wi-Fi сети.',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(height: 1.55, color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
+          child: ExpansionTile(
+            leading: const Icon(Icons.lightbulb_outline_rounded),
+            title: const Text('Как подключить сервер'),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              Text(
+                'LM Studio: Developer → Start Server (порт 1234), '
+                'разрешите доступ по локальной сети.\n'
+                'colibri: `coli serve --host 0.0.0.0 --port 8000 '
+                '--api-key ...`.\n'
+                'IP на Ubuntu: hostname -I. Телефон и ПК — в одной Wi-Fi сети.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(height: 1.55, color: scheme.onSurfaceVariant),
+              ),
+            ],
           ),
         ),
       ],

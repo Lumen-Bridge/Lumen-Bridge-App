@@ -500,7 +500,14 @@ class _Composer extends StatelessWidget {
 }
 
 class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({required this.onPrompt});
+  const _EmptyChat({
+    required this.onPrompt,
+    required this.onConnect,
+    required this.onChooseModel,
+  });
+
+  final VoidCallback onConnect;
+  final VoidCallback onChooseModel;
 
   final ValueChanged<String> onPrompt;
 
@@ -549,9 +556,7 @@ class _EmptyChat extends StatelessWidget {
               if (server == null) ...[
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                  ),
+                  onPressed: onConnect,
                   icon: const Icon(Icons.add),
                   label: const Text('Подключить источник'),
                 ),
@@ -566,12 +571,17 @@ class _EmptyChat extends StatelessWidget {
                       icon: Icons.dns_outlined,
                       label: serverLabel(server),
                     ),
-                    _StatusChip(
-                      icon: Icons.memory_rounded,
-                      label: chat.model.isEmpty
-                          ? L10n.t('Выберите модель')
-                          : chat.model,
-                    ),
+                    if (chat.model.isEmpty)
+                      FilledButton.icon(
+                        onPressed: onChooseModel,
+                        icon: const Icon(Icons.memory_rounded),
+                        label: const Text('Выберите модель'),
+                      )
+                    else
+                      _StatusChip(
+                        icon: Icons.memory_rounded,
+                        label: chat.model,
+                      ),
                   ],
                 ),
               ],

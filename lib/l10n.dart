@@ -521,6 +521,17 @@ class L10n {
     'Проверка соединения': 'Checking connection',
     'Подключить источник': 'Connect a source',
     'Восстанавливаем соединение…': 'Reconnecting…',
+    'Сервер доступен, но нет моделей для чата.':
+        'The server is reachable but has no chat models.',
+    'Выбрать модель позже': 'Choose a model later',
+    'Проверьте API-ключ или токен сервера (401).':
+        'Check your API key or server token (401).',
+    'У аккаунта Relay пока нет доступных устройств.':
+        'No devices are available for this Relay account yet.',
+    'Сохранённые подключения': 'Saved connections',
+    'Шаг 1 из 3': 'Step 1 of 3',
+    'Шаг 2 из 3': 'Step 2 of 3',
+    'Шаг 3 из 3': 'Step 3 of 3',
     'Выберите источник': 'Choose a source',
     'Внешний API': 'External API',
     'Выберите источник для первого чата. Его можно сменить в любое время.':

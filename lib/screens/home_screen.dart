@@ -29,11 +29,13 @@ import '../widgets/params_sheet.dart';
 import '../widgets/update_banner.dart';
 import '../widgets/version_sheet.dart';
 import 'settings_screen.dart';
+import 'welcome_screen.dart';
 
 part 'home_widgets.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.focusOnOpen = false});
+  final bool focusOnOpen;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -87,9 +89,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _onAppStateChanged();
       await context.read<AppState>().start();
       if (!mounted) return;
+      if (widget.focusOnOpen) _inputFocus.requestFocus();
       unawaited(_maybePromptColibriStart());
       unawaited(_maybeCheckUpdates());
     });
+  }
+
+  Future<void> _chooseModel() async {
+    if (context.read<AppState>().servers.isEmpty) {
+      await _connectSource();
+      return;
+    }
+    if (await showModelPicker(context) && mounted) {
+      _inputFocus.requestFocus();
+    }
+  }
+
+  Future<void> _connectSource() async {
+    final state = context.read<AppState>();
+    if (state.servers.isNotEmpty) {
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+      return;
+    }
+    final connected = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => const WelcomeScreen(returnToChat: true),
+      ),
+    );
+    if (mounted && connected == true) _inputFocus.requestFocus();
   }
 
   Future<void> _maybeCheckUpdates() async {
@@ -1036,19 +1064,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     children: [
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () async {
-                          if (state.servers.isEmpty) {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const SettingsScreen(),
-                              ),
-                            );
-                            return;
-                          }
-                          if (await showModelPicker(context) && mounted) {
-                            _inputFocus.requestFocus();
-                          }
-                        },
+                        onTap: _chooseModel,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1197,6 +1213,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         Positioned.fill(
                           child: chat.messages.isEmpty
                               ? _EmptyChat(
+                                  onConnect: _connectSource,
+                                  onChooseModel: _chooseModel,
                                   onPrompt: (prompt) {
                                     final localized = L10n.t(prompt);
                                     _input.text = localized;

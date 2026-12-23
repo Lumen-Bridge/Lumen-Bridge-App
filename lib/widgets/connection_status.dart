@@ -123,3 +123,32 @@ class ConnectionNotice extends StatelessWidget {
     );
   }
 }
+
+class SetupStep extends StatelessWidget {
+  const SetupStep(this.step, {super.key}) : assert(step >= 1 && step <= 3);
+  final int step;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        Text(
+          switch (step) {
+            1 => 'Шаг 1 из 3',
+            2 => 'Шаг 2 из 3',
+            _ => 'Шаг 3 из 3',
+          },
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.primary),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: LinearProgressIndicator(
+            value: step / 3,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ],
+    ),
+  );
+}

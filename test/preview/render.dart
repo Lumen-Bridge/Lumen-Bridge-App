@@ -11,6 +11,37 @@ import 'package:lm_chat/widgets/bridge_mark.dart';
 import 'package:lm_chat/widgets/connection_status.dart';
 import 'package:provider/provider.dart';
 
+class _PreviewState extends AppState {
+  @override
+  Future<ModelFetchResult> refreshModels(ServerConfig server) async =>
+      ModelFetchResult(
+        models: const [
+          LmModelInfo(
+            key: 'qwen3',
+            displayName: 'Qwen 3',
+            parameters: '8B',
+            quantization: 'Q4_K_M',
+            maxContextLength: 32768,
+          ),
+          LmModelInfo(
+            key: 'gemma3',
+            displayName: 'Gemma 3',
+            parameters: '12B',
+            quantization: 'Q4_K_M',
+            vision: true,
+            maxContextLength: 8192,
+          ),
+          LmModelInfo(
+            key: 'llama3',
+            displayName: 'Llama 3.1',
+            parameters: '8B',
+            quantization: 'Q5_K_M',
+            maxContextLength: 16384,
+          ),
+        ],
+      );
+}
+
 void main() {
   testWidgets('preview', (tester) async {
     for (final font in ['Inter', 'MaterialIcons']) {
@@ -24,7 +55,7 @@ void main() {
         );
       await loader.load();
     }
-    final state = AppState();
+    final state = _PreviewState();
     addTearDown(state.dispose);
     addTearDown(tester.view.reset);
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -76,7 +107,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     for (final brightness in Brightness.values) {
       for (final wide in [false, true]) {
-        for (final screen in ['chat', 'welcome', 'connect', 'components']) {
+        for (final screen in [
+          'chat',
+          'welcome',
+          'connect',
+          'models',
+          'components',
+        ]) {
           debugDefaultTargetPlatformOverride = wide
               ? TargetPlatform.linux
               : TargetPlatform.android;
@@ -98,9 +135,18 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          if (screen == 'connect') {
+          if (screen == 'connect' || screen == 'models') {
             await tester.tap(find.text('LM Studio или colibri'));
             await tester.pumpAndSettle();
+          }
+          if (screen == 'models') {
+            await tester.enterText(
+              find.byType(TextField).first,
+              'localhost:1234',
+            );
+            await tester.tap(find.text('Подключиться'));
+            await tester.pumpAndSettle();
+            expect(find.text('Gemma 3'), findsOneWidget);
           }
           await expectLater(
             find.byType(MaterialApp),
@@ -108,6 +154,10 @@ void main() {
               'gallery/${brightness.name}-${wide ? 'desktop' : 'phone'}-$screen.png',
             ),
           );
+          if (screen == 'models') {
+            await tester.tap(find.byType(BackButton));
+            await tester.pumpAndSettle();
+          }
           debugDefaultTargetPlatformOverride = null;
         }
       }

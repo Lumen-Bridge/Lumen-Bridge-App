@@ -46,7 +46,14 @@ part 'app_state_generation.dart';
 part 'app_state_approvals.dart';
 
 class ModelFetchResult {
-  ModelFetchResult({this.models = const [], this.error, this.warning});
+  ModelFetchResult({
+    this.models = const [],
+    this.error,
+    this.warning,
+    this.statusCode,
+  });
+
+  final int? statusCode;
 
   final List<LmModelInfo> models;
   final String? error;
@@ -1115,7 +1122,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       detail: '${server.normalizedBase}: $message',
     );
     notifyListeners();
-    return ModelFetchResult(error: message);
+    return ModelFetchResult(
+      error: message,
+      statusCode: lastError is ApiException ? lastError.statusCode : null,
+    );
   }
 
   /// colibri's native telemetry, used by the server card and the chat panel.

@@ -1,25 +1,47 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:provider/provider.dart';
 
+import '../api.dart';
 import '../app_state.dart';
 import '../format_utils.dart';
 import '../l10n_text.dart';
 import '../models.dart';
 import 'connection_status.dart';
 
+typedef ModelChoice = ({ServerConfig server, String model});
+
+/// During setup, the server can be a draft. Do not write to the current
+/// conversation or server list until the user confirms a choice.
+Future<ModelChoice?> pickModel(
+  BuildContext context, {
+  ServerConfig? setupServer,
+}) {
+  return showModalBottomSheet<ModelChoice>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _ModelPickerSheet(setupServer: setupServer),
+  );
+}
+
 Future<bool> showModelPicker(BuildContext context) async {
-  if (context.read<AppState>().activeChat == null) return false;
-  return await showModalBottomSheet<bool>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) => const _ModelPickerSheet(),
-      ) ??
-      false;
+  final state = context.read<AppState>();
+  final chat = state.activeChat;
+  if (chat == null) return false;
+  final choice = await pickModel(context);
+  if (!context.mounted || choice == null || state.activeChat != chat) {
+    return false;
+  }
+  final server = state.serverById(choice.server.id);
+  if (server == null || server.relayAccessLost) return false;
+  state.setChatServer(chat, server);
+  state.setChatModel(chat, choice.model);
+  return true;
 }
 
 class _ModelPickerSheet extends StatefulWidget {
-  const _ModelPickerSheet();
+  const _ModelPickerSheet({this.setupServer});
+  final ServerConfig? setupServer;
 
   @override
   State<_ModelPickerSheet> createState() => _ModelPickerSheetState();
@@ -33,6 +55,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   String? _error;
   String? _warning;
   bool _loading = false;
+  bool _offline = false;
   bool _onlyLoaded = false;
   bool _onlyVision = false;
 
@@ -40,14 +63,19 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   void initState() {
     super.initState();
     final state = context.read<AppState>();
-    _serverId = state.activeChat?.serverId ?? state.activeServer?.id ?? '';
-    _models = state.modelsFor(_serverId);
+    _serverId =
+        widget.setupServer?.id ??
+        state.activeChat?.serverId ??
+        state.activeServer?.id ??
+        '';
+    if (widget.setupServer == null) _models = state.modelsFor(_serverId);
     _load();
   }
 
   Future<void> _load() async {
     final state = context.read<AppState>();
-    final server = state.serverById(_serverId) ?? state.activeServer;
+    final server =
+        widget.setupServer ?? state.serverById(_serverId) ?? state.activeServer;
     if (server == null) return;
     if (mounted) {
       setState(() {
@@ -58,38 +86,51 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
       });
     }
     final request = ++_request;
-    final result = await state.refreshModels(server);
+    ModelFetchResult result;
+    try {
+      result = await state.refreshModels(server);
+    } catch (error) {
+      result = ModelFetchResult(
+        error: error is ApiException
+            ? error.message
+            : friendlyNetworkError(error),
+        statusCode: error is ApiException ? error.statusCode : null,
+      );
+    }
     if (!mounted || request != _request) return;
     setState(() {
       _loading = false;
       _models = result.models;
-      _error = result.error;
+      _offline = result.error != null && !state.isServerOnline(server.id);
+      _error = result.statusCode == 401 && !server.usesRelay
+          ? L10n.t('Проверьте API-ключ или токен сервера (401).')
+          : result.error;
       _warning = result.warning;
     });
   }
 
-  void _choose(LmModelInfo model) {
-    final state = context.read<AppState>();
-    final chat = state.activeChat;
-    if (chat == null) return;
-    final server = state.serverById(_serverId);
-    if (server != null) state.setChatServer(chat, server);
-    state.setChatModel(chat, model.key);
-    Navigator.of(context).pop(true);
+  void _choose(String model) {
+    final server =
+        widget.setupServer ?? context.read<AppState>().serverById(_serverId);
+    if (server == null || server.relayAccessLost) return;
+    Navigator.of(context).pop((server: server, model: model));
   }
 
   Future<void> _enterModelId() async {
     final state = context.read<AppState>();
+    final server = widget.setupServer ?? state.serverById(_serverId);
     final chat = state.activeChat;
-    if (chat == null) return;
-    final server = state.serverById(_serverId) ?? state.activeServer;
-    final controller = TextEditingController(text: chat.model);
+    var typed =
+        widget.setupServer == null && chat != null && chat.serverId == _serverId
+        ? chat.model
+        : server?.defaultModel ?? '';
     final id = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(L10n.t('ID модели')),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: typed,
+          onChanged: (value) => typed = value,
           autofocus: true,
           autocorrect: false,
           decoration: InputDecoration(
@@ -100,7 +141,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               'Можно ввести ID вручную, если список моделей недоступен.',
             ),
           ),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+          onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
         ),
         actions: [
           TextButton(
@@ -108,26 +149,23 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
             child: Text(L10n.t('Отмена')),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, typed),
             child: Text(L10n.t('Выбрать')),
           ),
         ],
       ),
     );
-    controller.dispose();
     final value = id?.trim() ?? '';
-    if (value.isEmpty || !mounted) return;
-    if (server != null) state.setChatServer(chat, server);
-    state.setChatModel(chat, value);
-    if (mounted) Navigator.of(context).pop(true);
+    if (value.isNotEmpty && mounted) _choose(value);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
-    final chat = state.activeChat;
-    final server = state.serverById(_serverId) ?? state.activeServer;
+    final chat = widget.setupServer == null ? state.activeChat : null;
+    final server =
+        widget.setupServer ?? state.serverById(_serverId) ?? state.activeServer;
     final external = server?.isExternal ?? false;
     final isColibri = server?.isColibri ?? false;
     final currentMissing =
@@ -161,13 +199,18 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
           slivers: [
             SliverList.list(
               children: [
+                if (widget.setupServer != null) const SetupStep(3),
                 Row(
                   children: [
-                    Text(
-                      'Модель',
-                      style: Theme.of(context).textTheme.titleLarge,
+                    if (widget.setupServer != null) const BackButton(),
+                    Expanded(
+                      child: Text(
+                        widget.setupServer == null
+                            ? 'Модель'
+                            : 'Выберите модель',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
-                    const Spacer(),
                     IconButton(
                       onPressed: _loading ? null : _load,
                       icon: _loading
@@ -185,9 +228,9 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                   source: sourceLabel(server),
                   available: server != null,
                   checking: _loading,
-                  offline: _error != null,
+                  offline: _offline && !_loading,
                 ),
-                if (state.servers.length > 1)
+                if (widget.setupServer == null && state.servers.length > 1)
                   SizedBox(
                     height: 44,
                     child: ListView.separated(
@@ -215,7 +258,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     ),
                   ),
                 const SizedBox(height: 10),
-                if (_models.length > 8)
+                if (_models.length > 8 || _query.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: TextField(
@@ -228,27 +271,28 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                       onChanged: (value) => setState(() => _query = value),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      if (!external)
+                if (widget.setupServer == null || _models.any((m) => m.isLlm))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (!external)
+                          FilterChip(
+                            label: const Text('В памяти'),
+                            selected: _onlyLoaded,
+                            onSelected: (value) =>
+                                setState(() => _onlyLoaded = value),
+                          ),
                         FilterChip(
-                          label: const Text('В памяти'),
-                          selected: _onlyLoaded,
+                          label: const Text('Vision'),
+                          selected: _onlyVision,
                           onSelected: (value) =>
-                              setState(() => _onlyLoaded = value),
+                              setState(() => _onlyVision = value),
                         ),
-                      FilterChip(
-                        label: const Text('Vision'),
-                        selected: _onlyVision,
-                        onSelected: (value) =>
-                            setState(() => _onlyVision = value),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
                 if (currentMissing)
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -274,16 +318,36 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    onTap: () => _choose(
-                      LmModelInfo(key: chat.model, displayName: chat.model),
-                    ),
+                    onTap: () => _choose(chat.model),
                   ),
                 if (_warning != null)
                   ConnectionNotice(message: _warning!, error: false),
-                if (_error != null) ConnectionNotice(message: _error!),
+                if (_error != null)
+                  ConnectionNotice(
+                    message: _error!,
+                    trailing: IconButton(
+                      onPressed: _load,
+                      tooltip: L10n.t('Повторить'),
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ),
               ],
             ),
-            if (filtered.isEmpty)
+            if (widget.setupServer != null &&
+                !_loading &&
+                _error == null &&
+                !_models.any((m) => m.isLlm))
+              const SliverToBoxAdapter(
+                child: ConnectionNotice(
+                  message: 'Сервер доступен, но нет моделей для чата.',
+                  error: false,
+                ),
+              ),
+            if (filtered.isEmpty &&
+                _error == null &&
+                (widget.setupServer == null ||
+                    _loading ||
+                    _models.any((m) => m.isLlm)))
               SliverToBoxAdapter(
                 child: Center(
                   child: _loading
@@ -293,24 +357,22 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                           child: Text(
                             _models.any((m) => m.isLlm)
                                 ? 'Нет совпадений. Измените запрос или фильтры.'
-                                : _error == null
-                                ? external
-                                      ? 'Сервер не вернул список моделей.\n'
-                                            'Введите ID модели вручную.'
-                                      : isColibri
-                                      ? 'colibri не вернул моделей.\n'
-                                            'Проверьте, что сервер '
-                                            'запущен с параметром --model.'
-                                      : 'Сервер не вернул ни одной модели.\n'
-                                            'Загрузите модель в LM Studio.'
-                                : 'Не удалось получить список моделей.',
+                                : external
+                                ? 'Сервер не вернул список моделей.\n'
+                                      'Введите ID модели вручную.'
+                                : isColibri
+                                ? 'colibri не вернул моделей.\n'
+                                      'Проверьте, что сервер '
+                                      'запущен с параметром --model.'
+                                : 'Сервер не вернул ни одной модели.\n'
+                                      'Загрузите модель в LM Studio.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
                         ),
                 ),
-              )
-            else
+              ),
+            if (filtered.isNotEmpty)
               SliverList.builder(
                 itemCount: filtered.length,
                 itemBuilder: (context, index) {
@@ -359,35 +421,45 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                             ),
                           )
                         : null,
-                    onTap: () => _choose(model),
+                    onTap: () => _choose(model.key),
                   );
                 },
               ),
-            SliverToBoxAdapter(
-              child: external
-                  ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _enterModelId,
-                        icon: const Icon(Icons.keyboard_rounded, size: 18),
-                        label: Text(L10n.t('Ввести ID модели вручную')),
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        isColibri
-                            ? 'colibri обслуживает одну модель; модель и контекст '
-                                  'задаются при запуске `coli serve`.'
-                            : 'Контекст, TTL и параметры загрузки — в меню '
-                                  '«Запуск модели» на экране чата.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: scheme.onSurfaceVariant,
+            if (widget.setupServer != null &&
+                !_loading &&
+                !_models.any((m) => m.isLlm))
+              SliverToBoxAdapter(
+                child: TextButton(
+                  onPressed: () => _choose(''),
+                  child: const Text('Выбрать модель позже'),
+                ),
+              ),
+            if (external || _error == null)
+              SliverToBoxAdapter(
+                child: external
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _enterModelId,
+                          icon: const Icon(Icons.keyboard_rounded, size: 18),
+                          label: Text(L10n.t('Ввести ID модели вручную')),
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          isColibri
+                              ? 'colibri обслуживает одну модель; модель и контекст '
+                                    'задаются при запуске `coli serve`.'
+                              : 'Контекст, TTL и параметры загрузки — в меню '
+                                    '«Запуск модели» на экране чата.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ),
-            ),
+              ),
           ],
         ),
       ),

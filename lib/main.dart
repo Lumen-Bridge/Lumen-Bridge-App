@@ -112,7 +112,12 @@ class LmChatApp extends StatelessWidget {
           ),
         );
       },
-      home: setupDone ? const HomeScreen() : const WelcomeScreen(),
+      home: setupDone
+          ? HomeScreen(
+              focusOnOpen:
+                  context.read<AppState>().activeChat?.model.isNotEmpty == true,
+            )
+          : const WelcomeScreen(),
     );
   }
 }
