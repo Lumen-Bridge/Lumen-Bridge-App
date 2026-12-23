@@ -13,7 +13,9 @@ class _SelectionMenuRow extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: scheme.onSurface),
         const SizedBox(width: 10),
-        Text(label, style: TextStyle(color: scheme.onSurface)),
+        Flexible(
+          child: Text(label, style: TextStyle(color: scheme.onSurface)),
+        ),
       ],
     );
   }
@@ -407,100 +409,100 @@ class _Composer extends StatelessWidget {
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux ||
             defaultTargetPlatform == TargetPlatform.macOS);
+    final input = TextField(
+      controller: controller,
+      minLines: 1,
+      maxLines: 6,
+      textCapitalization: TextCapitalization.sentences,
+      textInputAction: desktop ? TextInputAction.send : TextInputAction.newline,
+      onChanged: onChanged,
+      onSubmitted: desktop && !sending ? (_) => onSend() : null,
+      decoration: InputDecoration(
+        hintText: sending ? L10n.t('Модель печатает…') : L10n.t('Сообщение'),
+        isDense: true,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: compact ? 8 : 10,
+        ),
+      ),
+    );
+    final spacious = MediaQuery.sizeOf(context).width >= 960 && !compact;
+    final controls = Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        IconButton(
+          onPressed: sending || picking || !canAttach ? null : onAttach,
+          icon: picking
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.add_rounded, size: 24),
+          tooltip: canAttach
+              ? L10n.t('Прикрепить изображение')
+              : L10n.t('Модель не поддерживает изображения'),
+          visualDensity: VisualDensity.compact,
+        ),
+        if (spacious) const Spacer() else Expanded(child: input),
+        if (showVoice)
+          IconButton(
+            onPressed: voiceBusy ? null : onVoice,
+            icon: voiceBusy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    listening
+                        ? Icons.graphic_eq_rounded
+                        : Icons.mic_none_rounded,
+                    size: 20,
+                    color: listening ? scheme.primary : null,
+                  ),
+            tooltip: listening
+                ? L10n.t('Остановить голосовой ввод')
+                : L10n.t('Голосовой ввод'),
+            visualDensity: VisualDensity.compact,
+          ),
+        const SizedBox(width: 4),
+        if (sending)
+          IconButton.filledTonal(
+            onPressed: onStop,
+            icon: const Icon(Icons.stop_rounded, size: 20),
+            tooltip: L10n.t('Остановить'),
+          )
+        else
+          IconButton.filled(
+            onPressed: onSend,
+            icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+            tooltip: L10n.t('Отправить'),
+          ),
+      ],
+    );
     return Container(
       margin: compact
           ? const EdgeInsets.fromLTRB(12, 4, 12, 6)
           : const EdgeInsets.fromLTRB(12, 6, 12, 10),
       padding: EdgeInsets.all(compact ? 4 : 6),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.75),
-        ),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: scheme.outline),
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            IconButton(
-              onPressed: sending || picking || !canAttach ? null : onAttach,
-              icon: picking
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.image_outlined, size: 20),
-              tooltip: canAttach
-                  ? L10n.t('Прикрепить изображение')
-                  : L10n.t('Модель не поддерживает изображения'),
-              visualDensity: VisualDensity.compact,
-            ),
-            if (showVoice)
-              IconButton(
-                onPressed: voiceBusy ? null : onVoice,
-                icon: voiceBusy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(
-                        listening
-                            ? Icons.graphic_eq_rounded
-                            : Icons.mic_none_rounded,
-                        size: 20,
-                        color: listening ? scheme.primary : null,
-                      ),
-                tooltip: listening
-                    ? L10n.t('Остановить голосовой ввод')
-                    : L10n.t('Голосовой ввод'),
-                visualDensity: VisualDensity.compact,
-              ),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                minLines: 1,
-                maxLines: 6,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: desktop
-                    ? TextInputAction.send
-                    : TextInputAction.newline,
-                onChanged: onChanged,
-                onSubmitted: desktop && !sending ? (_) => onSend() : null,
-                decoration: InputDecoration(
-                  hintText: sending
-                      ? L10n.t('Модель печатает…')
-                      : L10n.t('Сообщение'),
-                  isDense: true,
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: compact ? 8 : 10,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            if (sending)
-              IconButton.filledTonal(
-                onPressed: onStop,
-                icon: const Icon(Icons.stop_rounded, size: 20),
-                tooltip: L10n.t('Остановить'),
+        child: spacious
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [input, controls],
               )
-            else
-              IconButton.filled(
-                onPressed: onSend,
-                icon: const Icon(Icons.arrow_upward_rounded, size: 20),
-                tooltip: L10n.t('Отправить'),
-              ),
-          ],
-        ),
+            : controls,
       ),
     );
   }
@@ -539,23 +541,7 @@ class _EmptyChat extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [scheme.primary, scheme.tertiary],
-                  ),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 32,
-                  color: scheme.onPrimary,
-                ),
-              ),
+              const BridgeMark(width: 76),
               const SizedBox(height: 18),
               Text(
                 'Чем помочь?',
@@ -564,7 +550,7 @@ class _EmptyChat extends StatelessWidget {
               ),
               const SizedBox(height: 7),
               Text(
-                'Модель работает на вашем компьютере',
+                server?.name ?? L10n.t('нет сервера'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant),

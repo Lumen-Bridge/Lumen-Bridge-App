@@ -57,7 +57,7 @@ class AppColors extends ThemeExtension<AppColors> {
   }
 }
 
-const Color _seed = Color(0xFF7C8CFF);
+const Color _seed = Color(0xFF27B5A4);
 
 /// Compactness flags shared by widgets that cannot rely on [VisualDensity]
 /// alone (message spacing, list padding, composer margins).
@@ -86,20 +86,20 @@ ColorScheme _darkScheme() {
     brightness: Brightness.dark,
   );
   return base.copyWith(
-    primary: const Color(0xFF9AA7FF),
-    onPrimary: const Color(0xFF0B1020),
-    primaryContainer: const Color(0xFF1C2350),
-    onPrimaryContainer: const Color(0xFFDDE1FF),
+    primary: const Color(0xFF83DCD0),
+    onPrimary: const Color(0xFF092E2A),
+    primaryContainer: const Color(0xFF183A39),
+    onPrimaryContainer: const Color(0xFFD2FAF4),
     secondary: const Color(0xFFA8B6D0),
     onSecondary: const Color(0xFF10151F),
     tertiary: const Color(0xFFC7B3FF),
     onTertiary: const Color(0xFF1B1030),
     surface: const Color(0xFF101319),
-    onSurface: const Color(0xFFE8EAF0),
+    onSurface: const Color(0xFFEDF1F7),
     onSurfaceVariant: const Color(0xFFA0A8B8),
     surfaceContainerLowest: const Color(0xFF0A0C10),
     surfaceContainerLow: const Color(0xFF141821),
-    surfaceContainer: const Color(0xFF181D27),
+    surfaceContainer: const Color(0xFF1B2029),
     surfaceContainerHigh: const Color(0xFF1E2430),
     surfaceContainerHighest: const Color(0xFF232A37),
     outline: const Color(0xFF3A4252),
@@ -117,10 +117,10 @@ ColorScheme _lightScheme() {
     brightness: Brightness.light,
   );
   return base.copyWith(
-    primary: const Color(0xFF5265E8),
+    primary: const Color(0xFF006B62),
     onPrimary: Colors.white,
-    primaryContainer: const Color(0xFFDDE1FF),
-    onPrimaryContainer: const Color(0xFF11164A),
+    primaryContainer: const Color(0xFFD2FAF4),
+    onPrimaryContainer: const Color(0xFF073A36),
     tertiary: const Color(0xFF6E4EC4),
     surface: const Color(0xFFFFFFFF),
     onSurface: const Color(0xFF11161F),

@@ -195,4 +195,65 @@ void main() {
     expect(find.text('Сообщение'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('phone menu keeps chat actions and drafts across resizing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = AppState();
+    addTearDown(state.dispose);
+    final server = ServerConfig(
+      id: 's',
+      name: 'PC',
+      baseUrl: 'localhost',
+      relayUrl: 'https://relay.example',
+      relayDevice: 'test',
+    );
+    state.data.servers.add(server);
+    state.data.activeServerId = server.id;
+    final chat = ChatSession(
+      id: 'c',
+      serverId: server.id,
+      model: 'a-model-with-a-long-name-for-small-screens',
+      title: 'Test chat',
+      messages: [ChatMessage(id: 'u', role: 'user', content: 'hello')],
+    );
+    state.data.chats.add(chat);
+    state.activeChat = chat;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, density: UiDensity.compact),
+          home: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('PC · Relay · Test chat'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byIcon(Icons.more_horiz_rounded),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['Переименовать', 'Параметры чата', 'Запуск модели']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Выбрать сообщения'));
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 0'), findsOneWidget);
+    await tester.tap(find.byTooltip('Отмена'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'draft');
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(find.text('draft'), findsOneWidget);
+    expect(find.byTooltip('Параметры чата'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

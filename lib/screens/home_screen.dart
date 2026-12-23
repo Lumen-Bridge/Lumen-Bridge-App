@@ -13,6 +13,7 @@ import '../l10n_text.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../voice_input.dart';
+import '../widgets/bridge_mark.dart';
 import '../widgets/chat_drawer.dart';
 import '../widgets/chat_viewport.dart';
 import '../widgets/colibri_panel.dart';
@@ -1002,6 +1003,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final compact = AppDensity.isCompact(context);
     final chatServer = state.serverById(chat?.serverId) ?? state.activeServer;
 
+    final small = MediaQuery.sizeOf(context).width < 520;
+    final source = context.select<AppState, String>((state) {
+      final server =
+          state.serverById(state.activeChat?.serverId) ?? state.activeServer;
+      if (server == null) return L10n.t('нет сервера');
+      final route = server.usesRelay
+          ? 'Relay'
+          : L10n.t(serverProtocolLabel(server.effectiveProtocol));
+      return '${server.name} · $route';
+    });
+
     final appBar = _selectionMode && chat != null
         ? _selectionAppBar(state, chat, _selectedMessages(chat))
         : AppBar(
@@ -1012,108 +1024,157 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     tooltip: L10n.t('Показать чаты'),
                   )
                 : null,
-            titleSpacing: 16,
+            titleSpacing: small ? 0 : 16,
+            toolbarHeight: compact ? 60 : 68,
+            shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
             title: chat == null
-                ? Text(
-                    'Lumen Bridge',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  )
+                ? const Text('Lumen Bridge')
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () => _rename(chat),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            chat.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
                         onTap: () => showModelPicker(context),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainer,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.6,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.memory_rounded,
-                                size: 12,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  chat.model.isEmpty
-                                      ? 'Выберите модель'
-                                      : chat.model,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                chat.model.isEmpty
+                                    ? 'Выберите модель'
+                                    : chat.model,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: compact ? 16 : 18,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.25,
+                                  color: scheme.onSurface,
                                 ),
                               ),
-                              Icon(
-                                Icons.expand_more_rounded,
-                                size: 14,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ],
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.expand_more_rounded, size: 20),
+                          ],
+                        ),
+                      ),
+                      Tooltip(
+                        message: '${L10n.t('Переименовать')} · ${chat.title}',
+                        child: InkWell(
+                          onTap: () => _rename(chat),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.circle,
+                                  size: 8,
+                                  color: view.offline
+                                      ? scheme.error
+                                      : chatServer == null || view.checking
+                                      ? scheme.outline
+                                      : scheme.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    '$source · ${chat.title}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.25,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
             actions: [
-              if (chatServer?.isColibri == true)
+              if (small && chat != null)
+                PopupMenuButton<VoidCallback>(
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  onSelected: (action) => action(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: () => _rename(chat),
+                      child: const _SelectionMenuRow(
+                        icon: Icons.edit_outlined,
+                        label: 'Переименовать',
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: () => showChatParams(context),
+                      child: const _SelectionMenuRow(
+                        icon: Icons.tune_rounded,
+                        label: 'Параметры чата',
+                      ),
+                    ),
+                    if (chatServer?.isColibri == true)
+                      PopupMenuItem(
+                        value: () =>
+                            showColibriPanel(context, server: chatServer),
+                        child: const _SelectionMenuRow(
+                          icon: Icons.hub_rounded,
+                          label: 'colibri',
+                        ),
+                      ),
+                    if (chatServer?.supportsModelManagement == true)
+                      PopupMenuItem(
+                        value: () => showModelSettings(context),
+                        child: const _SelectionMenuRow(
+                          icon: Icons.memory_rounded,
+                          label: 'Запуск модели',
+                        ),
+                      ),
+                    PopupMenuItem(
+                      enabled: chat.messages.isNotEmpty,
+                      value: () => _startSelection(),
+                      child: const _SelectionMenuRow(
+                        icon: Icons.checklist_rounded,
+                        label: 'Выбрать сообщения',
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                if (chatServer?.isColibri == true)
+                  IconButton(
+                    onPressed: () =>
+                        showColibriPanel(context, server: chatServer),
+                    icon: const Icon(Icons.hub_rounded, size: 21),
+                    tooltip: 'colibri',
+                  ),
                 IconButton(
-                  onPressed: () =>
-                      showColibriPanel(context, server: chatServer),
-                  icon: const Icon(Icons.hub_rounded, size: 21),
-                  tooltip: 'colibri',
+                  onPressed: () => showChatParams(context),
+                  icon: const Icon(Icons.tune_rounded, size: 21),
+                  tooltip: L10n.t('Параметры чата'),
                 ),
-              IconButton(
-                onPressed: () => showChatParams(context),
-                icon: const Icon(Icons.tune_rounded, size: 21),
-                tooltip: L10n.t('Параметры чата'),
-              ),
-              if (MediaQuery.sizeOf(context).width >= 520 &&
-                  (state.serverById(chat?.serverId)?.supportsModelManagement ??
-                      false))
+                if (!small &&
+                    (state
+                            .serverById(chat?.serverId)
+                            ?.supportsModelManagement ??
+                        false))
+                  IconButton(
+                    onPressed: () => showModelSettings(context),
+                    icon: const Icon(Icons.memory_rounded, size: 21),
+                    tooltip: L10n.t('Запуск модели'),
+                  ),
                 IconButton(
-                  onPressed: () => showModelSettings(context),
-                  icon: const Icon(Icons.memory_rounded, size: 21),
-                  tooltip: L10n.t('Запуск модели'),
+                  onPressed: (state.activeChat?.messages.isNotEmpty ?? false)
+                      ? () => _startSelection()
+                      : null,
+                  icon: const Icon(Icons.checklist_rounded, size: 21),
+                  tooltip: L10n.t('Выбрать сообщения'),
                 ),
-              IconButton(
-                onPressed: (state.activeChat?.messages.isNotEmpty ?? false)
-                    ? () => _startSelection()
-                    : null,
-                icon: const Icon(Icons.checklist_rounded, size: 21),
-                tooltip: L10n.t('Выбрать сообщения'),
-              ),
+              ],
             ],
           );
 

@@ -6,6 +6,7 @@ import '../l10n_text.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../tool_file_saver.dart';
+import 'bridge_mark.dart';
 import 'markdown_view.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -133,14 +134,8 @@ class MessageBubble extends StatelessWidget {
               vertical: compact ? 8 : 11,
             ),
             decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(18),
-                topRight: Radius.circular(18),
-                bottomLeft: Radius.circular(18),
-                bottomRight: Radius.circular(6),
-              ),
-              border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -151,7 +146,7 @@ class MessageBubble extends StatelessWidget {
                   SelectableText(
                     message.content,
                     style: TextStyle(
-                      color: scheme.onPrimaryContainer,
+                      color: scheme.onSurface,
                       fontSize: 15,
                       height: 1.4,
                     ),
@@ -218,7 +213,7 @@ class MessageBubble extends StatelessWidget {
       padding: EdgeInsets.only(
         top: compact ? 8 : 12,
         bottom: compact ? 2 : 4,
-        right: 24,
+        right: MediaQuery.sizeOf(context).width < 520 ? 0 : 24,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,22 +418,7 @@ class _AssistantHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 7),
       child: Row(
         children: [
-          Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.55),
-              ),
-            ),
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              size: 13,
-              color: scheme.primary,
-            ),
-          ),
+          const BridgeMark(width: 30),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -446,9 +426,9 @@ class _AssistantHeader extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
               ),
             ),
           ),

@@ -518,6 +518,8 @@ class L10n {
     'Значения применяются к новым сообщениям': 'Values apply to new messages',
     'Сейчас:': 'Now:',
     'Авто': 'Auto',
+    'нет сервера': 'No server',
+    'OpenAI-совместимый': 'OpenAI-compatible',
     'Авто (определить при подключении)': 'Auto (detect on connect)',
     'Своё': 'Custom',
     'Вкл': 'On',

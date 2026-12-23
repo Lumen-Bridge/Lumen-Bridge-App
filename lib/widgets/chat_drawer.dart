@@ -7,6 +7,7 @@ import '../l10n_text.dart';
 import '../models.dart';
 import '../screens/settings_screen.dart';
 import '../theme.dart';
+import 'bridge_mark.dart';
 import 'export_sheet.dart';
 import 'model_picker.dart';
 
@@ -105,23 +106,7 @@ class AppDrawer extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
             child: Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    gradient: LinearGradient(
-                      colors: [scheme.primary, scheme.tertiary],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.forum_rounded,
-                    size: 21,
-                    color: scheme.onPrimary,
-                  ),
-                ),
+                const BridgeMark(width: 38),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -152,7 +137,7 @@ class AppDrawer extends StatelessWidget {
                                   ? (header.hasServers
                                         ? 'не подключено'
                                         : 'нет сервера')
-                                  : server.hasRelay
+                                  : server.usesRelay
                                   ? L10n.t('Подключено к реле')
                                   : serverLabel(server),
                               maxLines: 1,
@@ -185,6 +170,9 @@ class AppDrawer extends StatelessWidget {
               icon: const Icon(Icons.add_rounded, size: 20),
               label: const Text('Новый чат'),
               style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
                 minimumSize: Size.fromHeight(
                   AppDensity.isCompact(context) ? 42 : 46,
                 ),
@@ -961,7 +949,7 @@ class ChatTile extends StatelessWidget {
           onSecondaryTapUp: (details) => onLongPress(details.globalPosition),
           child: Material(
             color: highlighted
-                ? scheme.primary.withValues(alpha: selectionMode ? 0.16 : 0.10)
+                ? scheme.primary.withValues(alpha: selectionMode ? 0.22 : 0.15)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
@@ -971,15 +959,8 @@ class ChatTile extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
                 child: Row(
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: highlighted
-                            ? scheme.primary.withValues(alpha: 0.16)
-                            : scheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                    SizedBox(
+                      width: 22,
                       child: selectionMode
                           ? Icon(
                               checked
