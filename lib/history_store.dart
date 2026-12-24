@@ -31,6 +31,8 @@ class HistoryStore {
   bool _warnedNoKeystore = false;
   bool _warnedFallbackStore = false;
   bool _readOnly = false;
+  Map<String, dynamic>? _beforeSources;
+
   Timer? _saveTimer;
   Future<void> _saveChain = Future<void>.value();
 
@@ -41,7 +43,18 @@ class HistoryStore {
       dataFile = await _dataFile();
       final decoded = await _readDataFile(dataFile);
       hadPlaintextSecrets = _containsSecrets(decoded);
-      if (decoded != null) data = AppData.fromJson(decoded);
+      if (decoded != null) {
+        data = AppData.fromJson(decoded);
+        final chats = decoded['chats'];
+        if (chats is List &&
+            chats.whereType<Map>().any((c) => !c.containsKey('source'))) {
+          // Retain the original chat maps, including drafts and attachments.
+          // Never copy legacy plaintext credentials into the archive.
+          _beforeSources = hadPlaintextSecrets
+              ? (data.toJson(includeSecrets: false)..['chats'] = chats)
+              : decoded;
+        }
+      }
     } on SchemaTooNewException catch (error) {
       // Never overwrite a file written by a newer build: the old app does not
       // know its fields and would silently destroy them on the next save.
@@ -173,6 +186,17 @@ class HistoryStore {
       }
       // Credentials live in the platform keystore. The history file must never
       // contain them, even when the keystore is unavailable.
+      final original = _beforeSources;
+      if (original != null) {
+        final file = await _dataFile();
+        final backup = File('${file.path}.before-sources.bak');
+        if (!await backup.exists()) {
+          final temp = File('${backup.path}.tmp');
+          await temp.writeAsString(await _encodeData(original), flush: true);
+          await temp.rename(backup.path);
+        }
+        _beforeSources = null;
+      }
       final payload = data.toJson(includeSecrets: false);
       final json = await _encodeData(payload);
       await _writeData(json, scrubBackup: scrubBackup);

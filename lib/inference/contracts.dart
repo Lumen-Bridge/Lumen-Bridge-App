@@ -2,18 +2,11 @@ import '../api_exception.dart';
 import '../chat_chunks.dart';
 import '../models.dart';
 
-enum SourceKind { remote, liteRt }
-
-typedef SourceRef = ({SourceKind kind, String id});
+export '../models.dart' show SourceKind, SourceRef;
 
 abstract final class SourceResolver {
   static SourceRef resolve(ChatSession chat, ServerConfig? server) {
-    if (chat.isLiteRt) {
-      return (
-        kind: SourceKind.liteRt,
-        id: chat.serverId.substring(ChatSession.localPrefix.length),
-      );
-    }
+    if (chat.isLiteRt) return chat.source;
     if (server == null) throw ApiException('Missing remote provider');
     return (kind: SourceKind.remote, id: server.id);
   }

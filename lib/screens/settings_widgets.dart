@@ -494,7 +494,41 @@ class _ServerTile extends StatelessWidget {
         content: Text(L10n.tf('Подключаюсь к {name}…', {'name': server.name})),
       ),
     );
+    final original = state.activeChat;
     final result = await state.connectToServer(server);
+    if (!context.mounted) return;
+    if (result.error == null &&
+        original?.isLiteRt == true &&
+        state.activeChat == original) {
+      final create = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Открыть новый чат?'),
+          content: Text(
+            L10n.tf(
+              'Новый чат будет использовать сервер {name}. История локального чата останется отдельно.',
+              {'name': server.name},
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Остаться в чате'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Новый чат'),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted) return;
+      if (create == true &&
+          state.activeChat == original &&
+          state.activeServer?.id == server.id) {
+        state.newChat();
+      }
+    }
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(

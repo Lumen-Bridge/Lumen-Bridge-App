@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../app_log.dart';
+import '../models.dart' show ChatSession;
 import 'bundle.dart';
 import 'crypto.dart';
 import 'discovery.dart';
@@ -15,6 +16,9 @@ import 'merge.dart';
 import 'models.dart';
 import 'server.dart';
 import 'store.dart';
+
+const _legacyWarning =
+    'Локальные чаты пропущены. Обновите Lumen Bridge на втором устройстве.';
 
 typedef SyncBundleBuilder = Future<SyncBundle> Function(SyncIdentity identity);
 typedef SyncBundleApplier = Future<SyncMergeResult> Function(SyncBundle bundle);
@@ -721,11 +725,12 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       var result = const SyncRunResult();
       for (final peer in targets.values) {
         try {
-          final applied = await _exchangeWith(peer);
+          final (applied, skipped) = await _exchangeWith(peer);
           result =
               result +
               SyncRunResult(
                 devices: 1,
+                errors: [if (skipped) '${peer.name}: $_legacyWarning'],
                 chatsAdded: applied.chatsAdded,
                 chatsUpdated: applied.chatsUpdated,
                 chatsDeleted: applied.chatsDeleted,
@@ -749,7 +754,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     }
   }
 
-  Future<SyncMergeResult> _exchangeWith(SyncPeer peer) async {
+  Future<(SyncMergeResult, bool)> _exchangeWith(SyncPeer peer) async {
     final host = peer.lastHost;
     final port = peer.lastPort;
     if (host == null || port == null) {
@@ -764,6 +769,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     final clientTs = DateTime.now().millisecondsSinceEpoch;
     final begin = await _postJson(host, port, '/sync/exchange/begin', {
       'protocol': syncProtocolVersion,
+      'sourceVersion': ChatSession.sourceVersion,
       'deviceId': identity.deviceId,
       'ephPub': syncB64(ephPublic),
       'ts': clientTs,
@@ -813,11 +819,15 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       proof,
       syncConcat([transcript, syncUtf8('|begin')]),
     );
-    if (utf8.decode(proofPlain) != 'ok') {
+    final confirmation = utf8.decode(proofPlain);
+    final acceptsSources = confirmation == 'ok:sources-v1';
+    if (!acceptsSources && confirmation != 'ok') {
       throw SyncException('Устройство не подтвердило ключ');
     }
 
-    final bundle = await buildBundle(identity);
+    final snapshot = await buildBundle(identity);
+    final bundle = snapshot.forPeer(acceptsSources: acceptsSources);
+    final skipped = bundle.chatCount != snapshot.chatCount;
     final sealed = await SyncCipher.seal(
       requestKey,
       bundle.encode(),
@@ -840,7 +850,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     peer.lastSync = DateTime.now();
     peer.lastHost = host;
     peer.lastPort = port;
-    return applied;
+    return (applied, skipped);
   }
 
   String peerStatusLabel(String deviceId) {
@@ -1184,7 +1194,11 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     );
     final proof = await SyncCipher.seal(
       responseKey,
-      syncUtf8('ok'),
+      syncUtf8(
+        body['sourceVersion'] == ChatSession.sourceVersion
+            ? 'ok:sources-v1'
+            : 'ok',
+      ),
       syncConcat([transcript, syncUtf8('|begin')]),
     );
     return {
@@ -1217,7 +1231,11 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       await _store.savePeers();
     }
     final identity = await _ensureIdentity();
-    final local = await buildBundle(identity);
+    final snapshot = await buildBundle(identity);
+    final local = snapshot.forPeer(acceptsSources: remote.supportsSources);
+    if (local.chatCount != snapshot.chatCount) {
+      AppLog.instance.warning(_legacyWarning);
+    }
     final response = await SyncCipher.seal(
       session.responseKey,
       local.encode(),

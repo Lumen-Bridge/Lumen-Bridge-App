@@ -92,6 +92,7 @@ class ImportPreview {
   const ImportPreview({
     this.servers = const [],
     this.chats = const [],
+    this.legacyChats = const {},
     this.templates = const [],
     this.cancelled = false,
     this.error,
@@ -99,6 +100,7 @@ class ImportPreview {
 
   final List<ServerConfig> servers;
   final List<ChatSession> chats;
+  final Set<ChatSession> legacyChats;
   final List<PromptTemplate> templates;
   final bool cancelled;
   final String? error;
@@ -581,10 +583,29 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return estimateTokens(text) + imageCount * 256 > usage.remaining;
   }
 
+  ProviderCapabilities capabilitiesFor(ChatSession chat) {
+    if (chat.isLiteRt) return ProviderCapabilities.local;
+    final server = remoteForChat(chat);
+    if (server == null) {
+      return const ProviderCapabilities(
+        images: true,
+        structuredOutput: true,
+        tools: false,
+        bridgeJobs: false,
+      );
+    }
+    return ProviderCapabilities.remote(
+      server,
+      vision: modelInfo(server.id, chat.model)?.vision,
+    );
+  }
+
   /// Missing local weights must never cause a remote fallback.
-  ServerConfig? remoteForChat(ChatSession? chat) => chat?.isLiteRt == true
-      ? null
-      : serverById(chat?.serverId) ?? activeServer;
+  ServerConfig? remoteForChat(ChatSession? chat) {
+    if (chat == null || chat.serverId.isEmpty) return activeServer;
+    if (chat.isLiteRt) return null;
+    return serverById(chat.serverId);
+  }
 
   ServerConfig? serverById(String? id) {
     if (id != null) {
@@ -709,7 +730,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           break;
         }
       }
-      if (local != null && local.updatedAt.isAfter(entry.value)) {
+      if (local != null &&
+          (!local.syncEnabled || local.updatedAt.isAfter(entry.value))) {
         // The chat was edited after the deletion; the edit wins.
         continue;
       }

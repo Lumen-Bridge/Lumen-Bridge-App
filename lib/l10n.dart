@@ -538,6 +538,11 @@ class L10n {
     'На устройстве': 'On this device',
     'Новый локальный чат и управление моделями':
         'Start a local chat and manage models',
+    'Синхронизировать этот чат': 'Sync this chat',
+    'При включённой синхронизации история передаётся на другие устройства. Уже переданные копии сохранятся.': 'When sync is enabled, history is shared with other devices. Existing copies will remain.',
+    'Открыть новый чат?': 'Open a new chat?',
+    'Новый чат будет использовать сервер {name}. История локального чата останется отдельно.': 'The new chat will use {name}. Local chat history will remain separate.',
+    'Остаться в чате': 'Stay in this chat',
     'Локальная модель занята': 'Local model is busy',
     'Импортируйте модель на это устройство': 'Import the model on this device',
     'LiteRT-LM поддерживает только текст': 'LiteRT-LM supports text only',

@@ -19,10 +19,29 @@ class SyncBundle {
     required this.servers,
     required this.chats,
     this.tombstones = const [],
+    this.supportsSources = true,
   });
 
   static const String kind = 'lm-chat-sync';
-  static const int formatVersion = 1;
+  static const int formatVersion = 2;
+  final bool supportsSources;
+
+  bool get includesLocal => chats.any(_local);
+  static bool _local(Map<String, dynamic> chat) =>
+      ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix);
+
+  /// Older clients remap unknown sources to their default server.
+  SyncBundle forPeer({required bool acceptsSources}) {
+    if (acceptsSources || !includesLocal) return this;
+    return SyncBundle(
+      deviceId: deviceId,
+      deviceName: deviceName,
+      exportedAt: exportedAt,
+      servers: servers,
+      tombstones: tombstones,
+      chats: chats.where((chat) => !_local(chat)).toList(),
+    );
+  }
 
   final String deviceId;
   final String deviceName;
@@ -52,7 +71,7 @@ class SyncBundle {
     }
     final chats = <Map<String, dynamic>>[];
     for (final chat in data.chats) {
-      if (excludeChatIds.contains(chat.id)) continue;
+      if (!chat.syncEnabled || excludeChatIds.contains(chat.id)) continue;
       // An empty draft is device-local UI state, not history. Syncing it only
       // creates phantom "New chat" entries on other devices.
       if (chat.messages.isEmpty) continue;
@@ -87,7 +106,8 @@ class SyncBundle {
 
   Map<String, dynamic> toJson() => {
     'kind': kind,
-    'formatVersion': formatVersion,
+    'formatVersion': includesLocal ? formatVersion : 1,
+    if (supportsSources) 'sourceVersion': ChatSession.sourceVersion,
     'protocol': syncProtocolVersion,
     'deviceId': deviceId,
     'deviceName': deviceName,
@@ -171,6 +191,7 @@ class SyncBundle {
     }
     return SyncBundle(
       deviceId: deviceId,
+      supportsSources: json['sourceVersion'] == ChatSession.sourceVersion,
       deviceName: json['deviceName'] as String? ?? 'Устройство',
       exportedAt:
           DateTime.tryParse(json['exportedAt'] as String? ?? '') ??

@@ -1022,11 +1022,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             sidebarCollapsed: state.data.sidebarCollapsed,
             sidebarWidth: state.data.sidebarWidth,
             responseFormatText: chat?.responseFormat.isText ?? true,
-            canAttach: chat == null
-                ? true
-                : !chat.isLiteRt &&
-                      (state.modelInfo(chat.serverId, chat.model)?.vision ??
-                          true),
+            canAttach: chat == null ? true : state.capabilitiesFor(chat).images,
           );
         });
     final chat = view.chat;

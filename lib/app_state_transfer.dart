@@ -97,9 +97,12 @@ extension AppStateTransfer on AppState {
         }
       }
       final chats = <ChatSession>[];
+      final legacyChats = <ChatSession>{};
       for (final item in rawChats) {
         if (item is Map) {
-          chats.add(ChatSession.fromJson(Map<String, dynamic>.from(item)));
+          final chat = ChatSession.fromJson(Map<String, dynamic>.from(item));
+          chats.add(chat);
+          if (!item.containsKey('source')) legacyChats.add(chat);
         }
       }
       final templates = <PromptTemplate>[];
@@ -116,6 +119,7 @@ extension AppStateTransfer on AppState {
       return ImportPreview(
         servers: servers,
         chats: chats,
+        legacyChats: legacyChats,
         templates: templates,
       );
     } catch (error) {
@@ -252,8 +256,9 @@ extension AppStateTransfer on AppState {
             ? chat.serverId
             : serverMap[chat.serverId] ??
                   serverById(chat.serverId)?.id ??
-                  activeServer?.id ??
-                  fallbackServerId;
+                  (preview.legacyChats.contains(chat)
+                      ? activeServer?.id ?? fallbackServerId
+                      : chat.serverId);
         var target = chat.clone(serverId: mappedServer);
         if (data.chats.any((c) => c.id == target.id) ||
             importedIds.contains(target.id)) {
@@ -280,7 +285,7 @@ extension AppStateTransfer on AppState {
       for (final chat in imported) {
         if (chat.archived) continue;
         activeChat = chat;
-        if (!chat.isLiteRt && chat.serverId.isNotEmpty) {
+        if (!chat.isLiteRt && serverById(chat.serverId) != null) {
           data.activeServerId = chat.serverId;
         }
         break;

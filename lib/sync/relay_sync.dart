@@ -571,6 +571,9 @@ class RelayChatSync extends ChangeNotifier {
       var retryFrom = 0;
       for (final record in result.records) {
         if (record.deviceId == _store.identity?.deviceId) continue;
+        if (_data().chats.any((c) => c.id == record.chatId && !c.syncEnabled)) {
+          continue;
+        }
         if (busy.contains(record.chatId)) {
           // Do not overwrite a chat that is generating here, and do not skip
           // its record for good: hold the cursor before it so the next sync
@@ -632,14 +635,21 @@ class RelayChatSync extends ChangeNotifier {
     final plain = await SyncCipher.open(recordKey, record.ciphertext, aad);
     final decoded = jsonDecode(utf8.decode(plain));
     if (decoded is! Map) return true;
-    final map = Map<String, dynamic>.from(decoded);
+    final map = RelayChatPayload.decode(decoded);
+    if (map['id'] != record.chatId) return true;
     final hydrated = await _hydrateAttachments(map, key, account);
 
     final serverKey = map.remove('syncServerKey')?.toString() ?? '';
-    if (serverKey.isNotEmpty) {
+    if (serverKey.isNotEmpty &&
+        !ChatSession.readServerId(map).startsWith(ChatSession.localPrefix)) {
       for (final server in _data().servers) {
         if (_serverKey(server) == serverKey) {
           map['serverId'] = server.id;
+          map['source'] = {
+            'version': ChatSession.sourceVersion,
+            'kind': 'remote',
+            'id': server.id,
+          };
           break;
         }
       }
@@ -797,6 +807,10 @@ class RelayChatSync extends ChangeNotifier {
     final deletions = <String>[];
     for (final chat in _data().chats) {
       existing.add(chat.id);
+      if (!chat.syncEnabled) {
+        _store.relay.synced.remove(chat.id);
+        continue;
+      }
       if (busy.contains(chat.id)) continue;
       if (chat.messages.any((message) => message.hasPendingJob)) continue;
       // Empty drafts are device-local and must not become phantom chats on
@@ -818,7 +832,7 @@ class RelayChatSync extends ChangeNotifier {
       );
       final sealed = await SyncCipher.seal(
         recordKey,
-        utf8.encode(jsonEncode(payload)),
+        utf8.encode(jsonEncode(RelayChatPayload.encode(payload))),
         aad,
       );
       records.add({
@@ -876,7 +890,7 @@ class RelayChatSync extends ChangeNotifier {
   ) async {
     final scope = _accountScope(account);
     final map = SyncBundle.chatToJson(chat);
-    map['syncServerKey'] = _serverKeyForChat(chat);
+    if (!chat.isLiteRt) map['syncServerKey'] = _serverKeyForChat(chat);
     final messages = map['messages'];
     if (messages is List) {
       for (final message in messages) {
@@ -1146,5 +1160,29 @@ class _Api {
     final json = await _json(response);
     final usage = json['usage'];
     return usage is Map ? Map<String, dynamic>.from(usage) : const {};
+  }
+}
+
+/// Relay delivers a single encrypted record to devices of different versions.
+/// Legacy readers see an empty draft without messages and skip it.
+abstract final class RelayChatPayload {
+  static Map<String, dynamic> encode(Map<String, dynamic> chat) =>
+      ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix)
+      ? {'sourceVersion': ChatSession.sourceVersion, 'localChat': chat}
+      : chat;
+
+  static Map<String, dynamic> decode(Map decoded) {
+    if (!decoded.containsKey('localChat')) {
+      return Map<String, dynamic>.from(decoded);
+    }
+    if (decoded['sourceVersion'] != ChatSession.sourceVersion ||
+        decoded['localChat'] is! Map) {
+      throw const FormatException('Unsupported local chat version');
+    }
+    final chat = Map<String, dynamic>.from(decoded['localChat'] as Map);
+    if (!ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix)) {
+      throw const FormatException('Expected local chat');
+    }
+    return chat;
   }
 }

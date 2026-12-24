@@ -114,7 +114,8 @@ SyncMergeResult mergeSyncBundle({
         result = result + const SyncMergeResult(serverIdsRemapped: 1);
       }
       remoteChat.serverId = mappedServer;
-    } else if (!remoteChat.isLiteRt &&
+    } else if (!raw.containsKey('source') &&
+        !remoteChat.isLiteRt &&
         (remoteChat.serverId.isEmpty ||
             !data.servers.any((server) => server.id == remoteChat.serverId))) {
       final fallback =
@@ -134,6 +135,13 @@ SyncMergeResult mergeSyncBundle({
       continue;
     }
 
+    // Never combine private history with a remote chat sharing its ID.
+    if (!localChat.syncEnabled || localChat.isLiteRt != remoteChat.isLiteRt) {
+      continue;
+    }
+    if (localChat.source != remoteChat.source && raw.containsKey('source')) {
+      continue;
+    }
     // Never overwrite a chat that is still generating on this device.
     if (busyChatIds.contains(localChat.id)) continue;
     if (localChat.messages.any((message) => message.hasPendingJob)) continue;
@@ -155,7 +163,7 @@ SyncMergeResult mergeSyncBundle({
   // wins, which lets an edit made after a deletion on another device survive.
   for (final tombstone in remote.tombstones) {
     final localChat = localChats[tombstone.chatId];
-    if (localChat == null) continue;
+    if (localChat == null || !localChat.syncEnabled) continue;
     if (busyChatIds.contains(localChat.id)) continue;
     if (localChat.messages.any((message) => message.hasPendingJob)) continue;
     if (localChat.updatedAt.isAfter(tombstone.deletedAt)) continue;
@@ -188,7 +196,7 @@ _ChatMerge _mergeChat(ChatSession local, ChatSession remote) {
   final remoteNewer = remote.updatedAt.isAfter(local.updatedAt);
   if (remoteNewer) {
     local.title = remote.title;
-    if (!local.isLiteRt || remote.isLiteRt) local.model = remote.model;
+    local.model = remote.model;
     local.temperature = remote.temperature;
     local.topP = remote.topP;
     local.topK = remote.topK;
@@ -199,7 +207,7 @@ _ChatMerge _mergeChat(ChatSession local, ChatSession remote) {
     local.launch = remote.launch;
     local.pinned = remote.pinned;
     local.archived = remote.archived;
-    if ((!local.isLiteRt || remote.isLiteRt) && remote.serverId.isNotEmpty) {
+    if (remote.serverId.isNotEmpty) {
       local.serverId = remote.serverId;
     }
   }

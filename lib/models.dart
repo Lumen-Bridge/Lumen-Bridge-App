@@ -2230,7 +2230,40 @@ class ChatMessage {
   }
 }
 
+enum SourceKind { remote, liteRt }
+
+typedef SourceRef = ({SourceKind kind, String id});
+
 class ChatSession {
+  static const sourceVersion = 1;
+
+  // Keep one identity in memory so edits cannot leave two stale references.
+  SourceRef get source => isLiteRt
+      ? (kind: SourceKind.liteRt, id: serverId.substring(localPrefix.length))
+      : (kind: SourceKind.remote, id: serverId);
+
+  static String readServerId(Map<String, dynamic> json) {
+    final legacy = json['serverId'] as String? ?? '';
+    if (!json.containsKey('source')) return legacy;
+    final ref = json['source'];
+    // An unsupported or conflicting source is readable but has no valid
+    // model key. Only explicit local model selection can enable generation.
+    const unavailable = '${localPrefix}unavailable';
+    if (ref is! Map ||
+        ref['version'] != sourceVersion ||
+        ref['id'] is! String) {
+      return unavailable;
+    }
+    final id = ref['id'] as String;
+    final resolved = switch (ref['kind']) {
+      'liteRt' => '$localPrefix$id',
+      'remote' when !id.startsWith(localPrefix) => id,
+      _ => unavailable,
+    };
+    if (legacy.isNotEmpty && legacy != resolved) return unavailable;
+    return resolved;
+  }
+
   // Reserved local source IDs never resolve to a network server.
   static const localPrefix = 'litert-lm:';
   bool get isLiteRt => serverId.startsWith(localPrefix);
@@ -2239,6 +2272,7 @@ class ChatSession {
     required this.id,
     this.title = 'Новый чат',
     required this.serverId,
+    this.syncEnabled = true,
     this.model = '',
     List<ChatMessage>? messages,
     this.temperature = 0.7,
@@ -2264,6 +2298,7 @@ class ChatSession {
   final String id;
   String title;
   String serverId;
+  bool syncEnabled;
   String model;
   final List<ChatMessage> messages;
   double temperature;
@@ -2305,7 +2340,8 @@ class ChatSession {
   ChatSession clone({String? id, String? serverId}) => ChatSession(
     id: id ?? this.id,
     title: title,
-    serverId: serverId ?? this.serverId,
+    serverId: isLiteRt ? this.serverId : serverId ?? this.serverId,
+    syncEnabled: syncEnabled,
     model: model,
     messages: messages,
     temperature: temperature,
@@ -2330,6 +2366,12 @@ class ChatSession {
     'id': id,
     'title': title,
     'serverId': serverId,
+    'source': {
+      'version': sourceVersion,
+      'kind': source.kind.name,
+      'id': source.id,
+    },
+    if (!syncEnabled) 'syncEnabled': false,
     'model': model,
     'messages': messages
         .map((m) => m.toJson(includeAttachments: includeAttachments))
@@ -2357,7 +2399,8 @@ class ChatSession {
   factory ChatSession.fromJson(Map<String, dynamic> json) => ChatSession(
     id: json['id'] as String? ?? newId(),
     title: json['title'] as String? ?? 'Новый чат',
-    serverId: json['serverId'] as String? ?? '',
+    serverId: readServerId(json),
+    syncEnabled: json['syncEnabled'] != false,
     model: json['model'] as String? ?? '',
     messages:
         (json['messages'] as List?)

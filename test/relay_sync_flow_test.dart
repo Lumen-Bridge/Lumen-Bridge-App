@@ -298,6 +298,37 @@ Future<_RelayPair> _pair({
 }
 
 void main() {
+  test(
+    'local chats round-trip through relay without remote reassignment',
+    () async {
+      final chat = ChatSession(
+        id: 'offline',
+        serverId: 'litert-lm:${'a' * 64}',
+        messages: [ChatMessage(id: 'u', role: 'user', content: 'hello')],
+      );
+      final pair = await _pair(dataA: AppData(chats: [chat]));
+      addTearDown(pair.dispose);
+      final copy = pair.dataB.chats.single;
+      expect(copy.source, chat.source);
+      copy.messages.add(
+        ChatMessage(id: 'a', role: 'assistant', content: 'answer'),
+      );
+      copy.updatedAt = chat.updatedAt.add(const Duration(seconds: 1));
+      await pair.clientB.syncNow();
+      await pair.clientA.syncNow();
+      expect(chat.messages.last.content, 'answer');
+      expect(chat.isLiteRt, isTrue);
+      chat.syncEnabled = false;
+      chat.messages.add(
+        ChatMessage(id: 'private', role: 'user', content: 'private'),
+      );
+      chat.updatedAt = copy.updatedAt.add(const Duration(seconds: 1));
+      await pair.clientA.syncNow();
+      await pair.clientB.syncNow();
+      expect(copy.messages, hasLength(2));
+    },
+  );
+
   test('two devices exchange a chat and an attachment through relay', () async {
     final server = _FakeSyncServer(
       await HttpServer.bind(InternetAddress.loopbackIPv4, 0),

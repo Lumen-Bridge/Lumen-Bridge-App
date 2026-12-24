@@ -38,6 +38,21 @@ AppData dataFor(String name) => AppData(
   ],
 );
 
+// Emulate the version-one peer that does not advertise source support.
+class _Peer extends SyncService {
+  _Peer({
+    required super.store,
+    required super.buildBundle,
+    required super.applyBundle,
+  }) : super(useDiscovery: false);
+  bool legacy = false;
+  @override
+  Future<Map<String, dynamic>> handleExchangeBegin(Map<String, dynamic> body) {
+    if (legacy) body.remove('sourceVersion');
+    return super.handleExchangeBegin(body);
+  }
+}
+
 void main() {
   test('two services pair and exchange chats and servers', () async {
     final dirA = await Directory.systemTemp.createTemp('lm-sync-a');
@@ -67,8 +82,7 @@ void main() {
         return result;
       },
     );
-    final serviceB = SyncService(
-      useDiscovery: false,
+    final serviceB = _Peer(
       store: storeB,
       buildBundle: (identity) async => SyncBundle.fromData(
         dataB,
@@ -171,6 +185,32 @@ void main() {
     expect(reverse.devices, 1);
     expect(reverse.errors, isEmpty);
     expect(reverse.changes, isFalse);
+
+    for (final (data, id) in [(dataA, 'a'), (dataB, 'b')]) {
+      data.chats.add(
+        ChatSession(
+          id: 'local-$id',
+          serverId: 'litert-lm:${id * 64}',
+          messages: [ChatMessage(id: 'u', role: 'user', content: id)],
+        ),
+      );
+    }
+    serviceB.legacy = true;
+    final partial = await serviceA.syncNow();
+    expect(partial.devices, 1);
+    expect(partial.errors.single, contains('Локальные чаты пропущены'));
+    expect(dataB.chats.any((c) => c.id == 'local-a'), isFalse);
+    serviceB.legacy = false;
+    expect((await serviceA.syncNow()).errors, isEmpty);
+    expect(
+      dataA.chats.singleWhere((c) => c.id == 'local-b').serverId,
+      'litert-lm:${'b' * 64}',
+    );
+    expect(
+      dataB.chats.singleWhere((c) => c.id == 'local-a').serverId,
+      'litert-lm:${'a' * 64}',
+    );
+    expect((await serviceB.syncNow()).changes, isFalse);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('deleted chats persist as tombstones', () async {

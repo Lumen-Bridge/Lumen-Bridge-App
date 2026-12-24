@@ -204,9 +204,14 @@ extension AppStateGeneration on AppState {
       notifyListeners();
       return;
     }
-    if (chat.isLiteRt &&
-        (attachments.isNotEmpty || !chat.responseFormat.isText)) {
-      statusMessage = L10n.t('LiteRT-LM поддерживает только текст');
+    final capabilities = capabilitiesFor(chat);
+    if ((!capabilities.images && attachments.isNotEmpty) ||
+        (!capabilities.structuredOutput && !chat.responseFormat.isText)) {
+      statusMessage = L10n.t(
+        chat.isLiteRt
+            ? 'LiteRT-LM поддерживает только текст'
+            : 'Модель не поддерживает изображения',
+      );
       notifyListeners();
       return;
     }

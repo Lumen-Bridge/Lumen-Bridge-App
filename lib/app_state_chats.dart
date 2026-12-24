@@ -14,7 +14,7 @@ extension AppStateChats on AppState {
       return false;
     }
     final current = activeChat;
-    if (current == null || current.messages.isNotEmpty) {
+    if (current == null || current.isLiteRt || current.messages.isNotEmpty) {
       setActiveServer(server.id);
       newChat();
     }
@@ -159,6 +159,7 @@ extension AppStateChats on AppState {
       id: newId(),
       title: L10n.tf('Ветка: {title}', {'title': source.title}),
       serverId: source.serverId,
+      syncEnabled: source.syncEnabled,
       model: source.model,
       messages: messages,
       temperature: source.temperature,
@@ -292,7 +293,7 @@ extension AppStateChats on AppState {
   void deleteChat(ChatSession chat) {
     final existed = data.chats.any((c) => c.id == chat.id);
     data.chats.removeWhere((c) => c.id == chat.id);
-    if (existed && chat.messages.isNotEmpty) {
+    if (existed && chat.syncEnabled && chat.messages.isNotEmpty) {
       unawaited(sync.recordDeletedChats([chat.id]));
     }
     if (activeChat?.id == chat.id) {
@@ -314,7 +315,11 @@ extension AppStateChats on AppState {
     final removed = before - data.chats.length;
     if (removed == 0) return 0;
     final removedIds = ids
-        .where((id) => existing[id]?.messages.isNotEmpty ?? false)
+        .where(
+          (id) =>
+              existing[id]?.syncEnabled == true &&
+              existing[id]!.messages.isNotEmpty,
+        )
         .toList(growable: false);
     if (removedIds.isNotEmpty) {
       unawaited(sync.recordDeletedChats(removedIds));
@@ -336,6 +341,17 @@ extension AppStateChats on AppState {
     notifyListeners();
   }
 
+  void setChatSync(ChatSession chat, bool enabled) {
+    chat.syncEnabled = enabled;
+    if (!enabled) {
+      // Removing an opted-out chat later must not emit a relay deletion.
+      sync.store.relay.synced.remove(chat.id);
+      if (sync.store.relay.enabled) unawaited(sync.store.saveRelay());
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
   void changeLocalModel(ChatSession chat, LocalModel model) {
     if (!chat.isLiteRt || isGenerating(chat)) return;
     chat.serverId = '${ChatSession.localPrefix}${model.key}';
@@ -346,6 +362,7 @@ extension AppStateChats on AppState {
   }
 
   void setChatModel(ChatSession chat, String model) {
+    if (chat.isLiteRt) return;
     chat.model = model;
     _lastModel = model;
     _scheduleSave();
@@ -353,6 +370,7 @@ extension AppStateChats on AppState {
   }
 
   void setChatServer(ChatSession chat, ServerConfig server) {
+    if (chat.isLiteRt) return;
     chat.serverId = server.id;
     data.activeServerId = server.id;
     _scheduleSave();

@@ -35,6 +35,7 @@ class _ParamsSheet extends StatefulWidget {
 }
 
 class _ParamsSheetState extends State<_ParamsSheet> {
+  late bool _syncEnabled;
   late double _temperature;
   late double _topP;
   late int _topK;
@@ -51,6 +52,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
     super.initState();
     final state = context.read<AppState>();
     final chat = widget.chat;
+    _syncEnabled = chat?.syncEnabled ?? true;
     _temperature = widget.defaults
         ? state.data.defaultTemperature
         : (chat?.temperature ?? state.data.defaultTemperature);
@@ -228,6 +230,9 @@ class _ParamsSheetState extends State<_ParamsSheet> {
         responseFormat: format,
       );
     } else {
+      if (widget.chat!.isLiteRt && widget.chat!.syncEnabled != _syncEnabled) {
+        state.setChatSync(widget.chat!, _syncEnabled);
+      }
       state.updateChatParams(
         widget.chat!,
         temperature: _temperature,
@@ -282,6 +287,10 @@ class _ParamsSheetState extends State<_ParamsSheet> {
     final scheme = Theme.of(context).colorScheme;
     final server = widget.defaults ? null : state.remoteForChat(widget.chat);
     final local = !widget.defaults && widget.chat?.isLiteRt == true;
+    final structured =
+        widget.defaults ||
+        widget.chat == null ||
+        state.capabilitiesFor(widget.chat!).structuredOutput;
     final external = server?.isExternal ?? false;
     final anthropic = server?.protocol == ServerProtocol.anthropic;
     final launch = widget.defaults
@@ -314,6 +323,16 @@ class _ParamsSheetState extends State<_ParamsSheet> {
               widget.defaults ? 'Для новых чатов' : 'Только этот чат',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
+            if (local)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Синхронизировать этот чат'),
+                subtitle: const Text(
+                  'При включённой синхронизации история передаётся на другие устройства. Уже переданные копии сохранятся.',
+                ),
+                value: _syncEnabled,
+                onChanged: (value) => setState(() => _syncEnabled = value),
+              ),
             const SizedBox(height: 18),
             _SliderRow(
               label: 'Temperature',
@@ -408,15 +427,13 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                   selected: _formatMode == ResponseFormatMode.text,
                   onTap: () => _selectFormat(ResponseFormatMode.text),
                 ),
-                if (!local &&
-                    (!external || server?.supportsStructuredOutput == true))
+                if (structured)
                   _FormatChip(
                     label: 'JSON',
                     selected: _formatMode == ResponseFormatMode.json,
                     onTap: () => _selectFormat(ResponseFormatMode.json),
                   ),
-                if (!local &&
-                    (!external || server?.supportsStructuredOutput == true))
+                if (structured)
                   _FormatChip(
                     label: 'JSON по схеме',
                     selected: _formatMode == ResponseFormatMode.jsonSchema,
