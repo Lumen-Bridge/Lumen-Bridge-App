@@ -122,3 +122,5 @@ flutter test test/json_mode_test.dart test/rp_test.dart test/mode_generation_tes
 flutter test test/mode_registry_test.dart test/plain_chat_test.dart test/inference_test.dart
 flutter test test/mode_storage_test.dart test/sync_service_test.dart test/relay_sync_flow_test.dart test/export_test.dart test/draft_test.dart
 ```
+
+Подробности проверки сборок, отката и оставшихся испытаний приведены в [отчёте по режимам чата](chat-modes-validation.md).

@@ -300,6 +300,7 @@ extension AppStateChats on AppState {
   void deleteChat(ChatSession chat) {
     final existed = data.chats.any((c) => c.id == chat.id);
     data.chats.removeWhere((c) => c.id == chat.id);
+    _approvedModes.remove(chat.id);
     if (existed && chat.syncEnabled && chat.messages.isNotEmpty) {
       unawaited(
         sync.recordDeletedChats(
@@ -326,6 +327,9 @@ extension AppStateChats on AppState {
     data.chats.removeWhere((chat) => ids.contains(chat.id));
     final removed = before - data.chats.length;
     if (removed == 0) return 0;
+    for (final id in ids) {
+      _approvedModes.remove(id);
+    }
     final removedIds = ids
         .where(
           (id) =>

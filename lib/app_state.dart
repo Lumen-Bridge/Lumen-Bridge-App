@@ -796,6 +796,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           .map((chat) => chat.id)
           .toSet(),
     );
+    for (final id in result.deletedChatIds) {
+      _approvedModes.remove(id);
+    }
     if (result.deletedChatIds.contains(activeChat?.id)) {
       final available = activeChats;
       activeChat = available.isEmpty ? null : available.first;
@@ -850,6 +853,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onRelayChatRemoved(ChatSession removed) {
     final chatId = removed.id;
+    _approvedModes.remove(chatId);
     if (activeChat?.id == chatId) {
       activeChat = data.chats.isNotEmpty ? data.chats.first : null;
     }
