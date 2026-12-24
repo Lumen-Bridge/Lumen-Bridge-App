@@ -2,17 +2,24 @@ import 'dart:typed_data';
 
 /// A chat deleted on one device, kept so other devices can apply the deletion.
 class SyncTombstone {
-  const SyncTombstone({required this.chatId, required this.deletedAt});
+  const SyncTombstone({
+    required this.chatId,
+    required this.deletedAt,
+    this.mode = false,
+  });
+  final bool mode;
 
   final String chatId;
   final DateTime deletedAt;
 
   Map<String, dynamic> toJson() => {
     'chatId': chatId,
+    if (mode) 'mode': true,
     'deletedAt': deletedAt.toIso8601String(),
   };
 
   factory SyncTombstone.fromJson(Map<String, dynamic> json) => SyncTombstone(
+    mode: json['mode'] == true,
     chatId: json['chatId']?.toString().trim() ?? '',
     deletedAt:
         DateTime.tryParse(json['deletedAt']?.toString() ?? '') ??

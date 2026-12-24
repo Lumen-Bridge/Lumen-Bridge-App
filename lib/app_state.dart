@@ -731,12 +731,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       if (local != null &&
+          (local.mode != null) !=
+              sync.store.modeTombstones.contains(entry.key)) {
+        continue;
+      }
+      if (local != null &&
           (!local.syncEnabled || local.updatedAt.isAfter(entry.value))) {
         // The chat was edited after the deletion; the edit wins.
         continue;
       }
       if (local != null) exclude.add(local.id);
-      tombstones.add(SyncTombstone(chatId: entry.key, deletedAt: entry.value));
+      tombstones.add(sync.store.deletion(entry.key));
     }
     return SyncBundle.fromData(
       data,
@@ -749,7 +754,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<SyncMergeResult> _applySyncBundle(SyncBundle bundle) async {
     if (bundle.deviceId == sync.deviceId) return const SyncMergeResult();
-    await sync.rememberTombstones(bundle.tombstones);
+    final modes = {for (final c in data.chats) c.id: c.mode != null};
+    await sync.rememberTombstones(
+      bundle.tombstones.where(
+        (t) =>
+            (!t.mode || bundle.supportsModes) &&
+            (modes[t.chatId] ?? t.mode) == t.mode &&
+            (!sync.store.modeTombstones.contains(t.chatId) || t.mode),
+      ),
+    );
     final result = mergeSyncBundle(
       data: data,
       remote: bundle,
@@ -811,11 +824,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _onRelayChatRemoved(String chatId) {
+  void _onRelayChatRemoved(ChatSession removed) {
+    final chatId = removed.id;
     if (activeChat?.id == chatId) {
       activeChat = data.chats.isNotEmpty ? data.chats.first : null;
     }
-    unawaited(sync.recordDeletedChats([chatId]));
+    unawaited(
+      sync.recordDeletedChats(
+        [chatId],
+        modeIds: {if (removed.mode != null) chatId},
+      ),
+    );
     notifyListeners();
   }
 

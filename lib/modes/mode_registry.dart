@@ -43,10 +43,23 @@ final class ModeRegistry {
     );
   }
 
+  /// Produces a separate candidate for review. The caller must explicitly
+  /// commit it using ChatSession.updateMode after successful validation.
+  ModeBinding? migrate(ModeBinding previous) {
+    if (previous.isOpaque) return null;
+    final target = _modes[previous.id];
+    if (target == null || identical(target, plain)) return null;
+    if (resolve(previous) != null) return previous;
+    if (previous.schemaVersion > target.schemaVersion) return null;
+    final settings = target.migrateSettings(previous);
+    return settings == null ? null : bind(previous.id, settings: settings);
+  }
+
   /// A missing or incompatible implementation must remain unavailable until
   /// explicitly installed or migrated. Only absent bindings select plain chat.
   ChatMode? resolve(ModeBinding? binding) {
     if (binding == null) return plain;
+    if (binding.isOpaque) return null;
     final mode = _modes[binding.id];
     if (mode == null ||
         identical(mode, plain) ||

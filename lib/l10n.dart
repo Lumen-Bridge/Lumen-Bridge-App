@@ -570,6 +570,12 @@ class L10n {
     'История сохранится. Чтобы продолжить чат, понадобится снова импортировать модель.':
         'History will be kept. Import the model again to resume chatting.',
     'Генерация на устройстве · только текст': 'On-device inference · text only',
+    'Режим недоступен. Чат можно читать и экспортировать.':
+        'Mode unavailable. You can read and export this chat.',
+    'Конфликт режима · {title}': 'Mode conflict · {title}',
+    'Настройки режимов': 'Mode settings',
+    'Включая персонажей и личные заметки':
+        'Includes characters and personal notes',
     'Локальная генерация отключена': 'On-device generation is disabled',
     'LiteRT-LM · выключено': 'LiteRT-LM · disabled',
     'Локальная генерация отключена. Чаты и файлы моделей сохранены.': 'On-device generation is disabled. Your chats and model files are preserved.',

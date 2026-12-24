@@ -20,10 +20,15 @@ class SyncBundle {
     required this.chats,
     this.tombstones = const [],
     this.supportsSources = true,
+    this.supportsModes = true,
   });
 
   static const String kind = 'lm-chat-sync';
-  static const int formatVersion = 2;
+  static const int formatVersion = 3;
+  static const int modeVersion = 1;
+  final bool supportsModes;
+  bool get includesModes =>
+      chats.any((c) => c.containsKey('mode')) || tombstones.any((t) => t.mode);
   final bool supportsSources;
 
   bool get includesLocal => chats.any(_local);
@@ -31,15 +36,31 @@ class SyncBundle {
       ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix);
 
   /// Older clients remap unknown sources to their default server.
-  SyncBundle forPeer({required bool acceptsSources}) {
-    if (acceptsSources || !includesLocal) return this;
+  SyncBundle forPeer({
+    required bool acceptsSources,
+    bool acceptsModes = false,
+  }) {
+    if ((acceptsSources || !includesLocal) &&
+        (acceptsModes || !includesModes)) {
+      return this;
+    }
     return SyncBundle(
       deviceId: deviceId,
       deviceName: deviceName,
       exportedAt: exportedAt,
       servers: servers,
-      tombstones: tombstones,
-      chats: chats.where((chat) => !_local(chat)).toList(),
+      supportsSources: supportsSources,
+      supportsModes: supportsModes,
+      tombstones: tombstones
+          .where((item) => acceptsModes || !item.mode)
+          .toList(),
+      chats: chats
+          .where(
+            (chat) =>
+                (acceptsSources || !_local(chat)) &&
+                (acceptsModes || !chat.containsKey('mode')),
+          )
+          .toList(),
     );
   }
 
@@ -106,7 +127,12 @@ class SyncBundle {
 
   Map<String, dynamic> toJson() => {
     'kind': kind,
-    'formatVersion': includesLocal ? formatVersion : 1,
+    'formatVersion': includesModes
+        ? formatVersion
+        : includesLocal
+        ? 2
+        : 1,
+    if (supportsModes) 'modeVersion': modeVersion,
     if (supportsSources) 'sourceVersion': ChatSession.sourceVersion,
     'protocol': syncProtocolVersion,
     'deviceId': deviceId,
@@ -191,6 +217,7 @@ class SyncBundle {
     }
     return SyncBundle(
       deviceId: deviceId,
+      supportsModes: json['modeVersion'] == modeVersion,
       supportsSources: json['sourceVersion'] == ChatSession.sourceVersion,
       deviceName: json['deviceName'] as String? ?? 'Устройство',
       exportedAt:

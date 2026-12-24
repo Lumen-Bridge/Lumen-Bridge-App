@@ -13,6 +13,7 @@ class ExportOptions {
     this.scope = ExportScope.allChats,
     this.includeServers = true,
     this.includeTemplates = true,
+    this.includeModes = true,
     this.includeAttachments = true,
     this.includeReasoning = true,
     this.includeStats = true,
@@ -28,6 +29,7 @@ class ExportOptions {
 
   /// JSON: prompt templates.
   final bool includeTemplates;
+  final bool includeModes;
 
   /// JSON: image attachments as base64.
   final bool includeAttachments;
@@ -49,6 +51,7 @@ class ExportOptions {
     ExportScope? scope,
     bool? includeServers,
     bool? includeTemplates,
+    bool? includeModes,
     bool? includeAttachments,
     bool? includeReasoning,
     bool? includeStats,
@@ -59,6 +62,7 @@ class ExportOptions {
     scope: scope ?? this.scope,
     includeServers: includeServers ?? this.includeServers,
     includeTemplates: includeTemplates ?? this.includeTemplates,
+    includeModes: includeModes ?? this.includeModes,
     includeAttachments: includeAttachments ?? this.includeAttachments,
     includeReasoning: includeReasoning ?? this.includeReasoning,
     includeStats: includeStats ?? this.includeStats,

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/app_state.dart';
 import 'package:lm_chat/export_options.dart';
 import 'package:lm_chat/models.dart';
+import 'package:lm_chat/modes/chat_mode.dart';
 import 'package:lm_chat/widgets/export_sheet.dart';
 import 'package:provider/provider.dart';
 
@@ -136,6 +137,11 @@ void main() {
     addTearDown(state.dispose);
     final chat = _chat();
     state.data.chats.add(chat);
+    state.data.chats.add(
+      _chat().clone(id: 'special')..updateMode(
+        ModeBinding(id: 'rp', version: '1', schemaVersion: 1, settings: {}),
+      ),
+    );
     state.activeChat = chat;
 
     await tester.pumpWidget(
@@ -160,12 +166,23 @@ void main() {
     expect(find.text('Что экспортировать'), findsOneWidget);
     expect(find.text('Изображения-вложения'), findsOneWidget);
 
+    expect(find.text('Настройки режимов'), findsNothing);
     await tester.tap(find.text('Все чаты'));
     await tester.pumpAndSettle();
     expect(find.text('Серверы и настройки'), findsOneWidget);
 
+    final option = find.widgetWithText(SwitchListTile, 'Настройки режимов');
+    expect(tester.widget<SwitchListTile>(option).value, isFalse);
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(option).value, isTrue);
+    await tester.drag(option, const Offset(0, 550));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Markdown'));
     await tester.pumpAndSettle();
+    expect(find.text('Настройки режимов'), findsNothing);
     expect(find.text('Размышления модели'), findsOneWidget);
     expect(find.text('Серверы и настройки'), findsNothing);
   });

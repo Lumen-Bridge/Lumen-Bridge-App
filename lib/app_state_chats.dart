@@ -70,11 +70,14 @@ extension AppStateChats on AppState {
   /// existing empty chat, or creates a new one when none is left.
   ChatSession? openNewChat() {
     final current = activeChat;
-    if (current != null && !current.isLiteRt && current.messages.isEmpty) {
+    if (current != null &&
+        current.mode == null &&
+        !current.isLiteRt &&
+        current.messages.isEmpty) {
       return null;
     }
     for (final chat in activeChats) {
-      if (!chat.isLiteRt && chat.messages.isEmpty) {
+      if (chat.mode == null && !chat.isLiteRt && chat.messages.isEmpty) {
         selectChat(chat);
         return chat;
       }
@@ -168,6 +171,7 @@ extension AppStateChats on AppState {
       repeatPenalty: source.repeatPenalty,
       maxTokens: source.maxTokens,
       systemPrompt: source.systemPrompt,
+      mode: source.mode,
       responseFormat: source.responseFormat,
       launch: source.launch,
       parentChatId: source.id,
@@ -275,11 +279,14 @@ extension AppStateChats on AppState {
     final removed = <String>[];
     if (hasHistory) {
       for (final chat in data.chats) {
-        if (chat.messages.isEmpty) removed.add(chat.id);
+        if (chat.mode == null && chat.messages.isEmpty) removed.add(chat.id);
       }
     } else {
-      final empties = data.chats.where((chat) => chat.messages.isEmpty).toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final empties =
+          data.chats
+              .where((chat) => chat.mode == null && chat.messages.isEmpty)
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       for (var i = 1; i < empties.length; i++) {
         removed.add(empties[i].id);
       }
@@ -294,7 +301,12 @@ extension AppStateChats on AppState {
     final existed = data.chats.any((c) => c.id == chat.id);
     data.chats.removeWhere((c) => c.id == chat.id);
     if (existed && chat.syncEnabled && chat.messages.isNotEmpty) {
-      unawaited(sync.recordDeletedChats([chat.id]));
+      unawaited(
+        sync.recordDeletedChats(
+          [chat.id],
+          modeIds: {if (chat.mode != null) chat.id},
+        ),
+      );
     }
     if (activeChat?.id == chat.id) {
       final available = activeChats;
@@ -322,7 +334,15 @@ extension AppStateChats on AppState {
         )
         .toList(growable: false);
     if (removedIds.isNotEmpty) {
-      unawaited(sync.recordDeletedChats(removedIds));
+      unawaited(
+        sync.recordDeletedChats(
+          removedIds,
+          modeIds: {
+            for (final id in removedIds)
+              if (existing[id]?.mode != null) id,
+          },
+        ),
+      );
     }
     if (ids.contains(activeChat?.id)) {
       final available = activeChats;

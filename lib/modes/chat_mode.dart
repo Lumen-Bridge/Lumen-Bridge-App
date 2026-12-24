@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 /// Trusted, stateless implementation shared by chats. All per-chat values
 /// come from a snapshot. The host owns history, transport and tool access.
 abstract class ChatMode {
@@ -9,6 +13,10 @@ abstract class ChatMode {
   int get apiVersion;
   String get version;
   int get schemaVersion;
+
+  /// Opt in to specific older versions. Called only by explicit migration,
+  /// never as a side effect of opening, importing or syncing history.
+  Map<String, Object?>? migrateSettings(ModeBinding previous) => null;
 
   /// Additional system instructions only. Never persist them as messages.
   String instructions(Map<String, Object?> settings);
@@ -37,7 +45,68 @@ final class ModeBinding {
     required this.version,
     required this.schemaVersion,
     required Map<String, Object?> settings,
-  }) : settings = _snapshot(settings, 0);
+  }) : settings = _snapshot(settings, 0),
+       _original = null;
+
+  static const formatVersion = 1;
+
+  // Unknown envelopes (including malformed settings) remain exportable.
+  // Never reinterpret them as a missing binding.
+  ModeBinding._opaque(this._original)
+    : id = '',
+      version = '',
+      schemaVersion = 0,
+      settings = const {};
+
+  final String? _original;
+  bool get isOpaque => _original != null;
+  late final String fingerprint = sha256
+      .convert(utf8.encode(jsonEncode(_ordered(toJson()))))
+      .toString();
+
+  // JSON object member order has no meaning when comparing offline edits.
+  static Object? _ordered(Object? value) => switch (value) {
+    Map<String, dynamic> map => {
+      for (final k in map.keys.toList()..sort()) k: _ordered(map[k]),
+    },
+    List items => items.map(_ordered).toList(),
+    _ => value,
+  };
+
+  Object? toJson() => isOpaque
+      ? jsonDecode(_original!)
+      : {
+          'formatVersion': formatVersion,
+          'id': id,
+          'version': version,
+          'schemaVersion': schemaVersion,
+          'settings': settings,
+        };
+
+  factory ModeBinding.fromJson(Object? raw) {
+    if (raw is Map<String, dynamic> &&
+        raw.length == 5 &&
+        raw['formatVersion'] == formatVersion &&
+        raw['id'] is String &&
+        (raw['id'] as String).isNotEmpty &&
+        raw['version'] is String &&
+        (raw['version'] as String).isNotEmpty &&
+        raw['schemaVersion'] is int &&
+        (raw['schemaVersion'] as int) > 0 &&
+        raw['settings'] is Map<String, dynamic>) {
+      try {
+        return ModeBinding(
+          id: raw['id'] as String,
+          version: raw['version'] as String,
+          schemaVersion: raw['schemaVersion'] as int,
+          settings: raw['settings'] as Map<String, dynamic>,
+        );
+      } on FormatException {
+        // Preserve the original document if a setting exceeds our depth limit.
+      }
+    }
+    return ModeBinding._opaque(jsonEncode(raw));
+  }
 
   final String id;
   final String version;

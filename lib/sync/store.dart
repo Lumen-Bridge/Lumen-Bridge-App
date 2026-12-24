@@ -103,6 +103,22 @@ class SyncStore {
   /// Deleted chats that peers must not resurrect. The value is the deletion
   /// time; a newer local chat wins over an older tombstone.
   final Map<String, DateTime> tombstones = {};
+  final modeTombstones = <String>{};
+
+  void rememberDeletion(SyncTombstone item) {
+    tombstones[item.chatId] = item.deletedAt;
+    if (item.mode) {
+      modeTombstones.add(item.chatId);
+    } else {
+      modeTombstones.remove(item.chatId);
+    }
+  }
+
+  SyncTombstone deletion(String id) => SyncTombstone(
+    chatId: id,
+    deletedAt: tombstones[id]!,
+    mode: modeTombstones.contains(id),
+  );
 
   File get _identityFile => File('${directory.path}/identity.json');
   File get _settingsFile => File('${directory.path}/settings.json');
@@ -208,7 +224,7 @@ class SyncStore {
             }
             final current = tombstones[tombstone.chatId];
             if (current == null || tombstone.deletedAt.isAfter(current)) {
-              tombstones[tombstone.chatId] = tombstone.deletedAt;
+              rememberDeletion(tombstone);
             }
           }
         }
@@ -270,8 +286,7 @@ class SyncStore {
       _tombstonesFile,
       jsonEncode({
         'tombstones': [
-          for (final entry in tombstones.entries)
-            SyncTombstone(chatId: entry.key, deletedAt: entry.value).toJson(),
+          for (final entry in tombstones.entries) deletion(entry.key).toJson(),
         ],
       }),
     );

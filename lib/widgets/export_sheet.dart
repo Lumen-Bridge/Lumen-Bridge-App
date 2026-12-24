@@ -31,6 +31,7 @@ class _ExportSheet extends StatefulWidget {
 
 class _ExportSheetState extends State<_ExportSheet> {
   late ExportOptions _options = ExportOptions(
+    includeModes: false,
     scope: widget.chat == null ? ExportScope.allChats : ExportScope.currentChat,
   );
 
@@ -163,6 +164,14 @@ class _ExportSheetState extends State<_ExportSheet> {
                         value: _options.includeTemplates,
                         onChanged: (value) =>
                             _update(_options.copyWith(includeTemplates: value)),
+                      ),
+                    if (selectedChats.any((chat) => chat.mode != null))
+                      _ExportSwitch(
+                        title: 'Настройки режимов',
+                        subtitle: 'Включая персонажей и личные заметки',
+                        value: _options.includeModes,
+                        onChanged: (value) =>
+                            _update(_options.copyWith(includeModes: value)),
                       ),
                     _ExportSwitch(
                       title: 'Изображения-вложения',

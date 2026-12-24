@@ -20,7 +20,14 @@ extension AppStateGeneration on AppState {
     notifyListeners();
   }
 
-  bool _rejectDisabledLocal(ChatSession chat) {
+  bool rejectUnavailableGeneration(ChatSession chat) {
+    if (chat.mode != null) {
+      statusMessage = L10n.t(
+        'Режим недоступен. Чат можно читать и экспортировать.',
+      );
+      notifyListeners();
+      return true;
+    }
     if (!chat.isLiteRt || data.liteRtMode != LiteRtMode.disabled) return false;
     statusMessage = L10n.t('Локальная генерация отключена');
     notifyListeners();
@@ -33,7 +40,7 @@ extension AppStateGeneration on AppState {
     if (isDisconnected) return;
     final chats = onlyChat == null ? [...data.chats] : [onlyChat];
     for (final chat in chats) {
-      if (chat.isLiteRt || isGenerating(chat)) continue;
+      if (chat.mode != null || chat.isLiteRt || isGenerating(chat)) continue;
       final messages = [...chat.messages];
       for (final message in messages) {
         if (!message.hasPendingJob) continue;
@@ -51,7 +58,12 @@ extension AppStateGeneration on AppState {
   /// Re-attaches to one answer after a network drop, without restarting the
   /// app. Used by the "Догрузить ответ" action in the message bubble.
   Future<void> resumeMessage(ChatSession chat, ChatMessage message) async {
-    if (chat.isLiteRt || isGenerating(chat) || !message.hasPendingJob) return;
+    if (chat.mode != null ||
+        chat.isLiteRt ||
+        isGenerating(chat) ||
+        !message.hasPendingJob) {
+      return;
+    }
     if (isDisconnected) {
       _rejectDisconnected();
       return;
@@ -198,7 +210,7 @@ extension AppStateGeneration on AppState {
       return;
     }
 
-    if (_rejectDisabledLocal(chat)) return;
+    if (rejectUnavailableGeneration(chat)) return;
     if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
@@ -268,7 +280,7 @@ extension AppStateGeneration on AppState {
   Future<void> continueGeneration() async {
     final chat = activeChat;
     if (chat == null || isGenerating(chat)) return;
-    if (_rejectDisabledLocal(chat)) return;
+    if (rejectUnavailableGeneration(chat)) return;
     if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
@@ -721,7 +733,7 @@ extension AppStateGeneration on AppState {
     ChatMessage userMessage,
   ) async {
     if (!userMessage.isUser || isGenerating(chat)) return;
-    if (_rejectDisabledLocal(chat)) return;
+    if (rejectUnavailableGeneration(chat)) return;
     if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;

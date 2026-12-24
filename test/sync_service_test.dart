@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/models.dart';
+import 'package:lm_chat/modes/chat_mode.dart';
 import 'package:lm_chat/sync/bundle.dart';
 import 'package:lm_chat/sync/crypto.dart';
 import 'package:lm_chat/sync/merge.dart';
@@ -46,9 +47,11 @@ class _Peer extends SyncService {
     required super.applyBundle,
   }) : super(useDiscovery: false);
   bool legacy = false;
+  bool noModes = false;
   @override
   Future<Map<String, dynamic>> handleExchangeBegin(Map<String, dynamic> body) {
     if (legacy) body.remove('sourceVersion');
+    if (noModes) body.remove('modeVersion');
     return super.handleExchangeBegin(body);
   }
 }
@@ -211,6 +214,33 @@ void main() {
       'litert-lm:${'a' * 64}',
     );
     expect((await serviceB.syncNow()).changes, isFalse);
+    for (final (data, id) in [(dataA, 'a'), (dataB, 'b')]) {
+      data.chats.add(
+        data.chats.first.clone(id: 'scene-$id')..updateMode(
+          ModeBinding(
+            id: 'rp',
+            version: '1',
+            schemaVersion: 1,
+            settings: {'hero': id},
+          ),
+        ),
+      );
+    }
+    serviceB.noModes = true;
+    final skipped = await serviceA.syncNow();
+    expect(skipped.errors.single, contains('несовместимые чаты: 1'));
+    expect(dataA.chats.any((c) => c.id == 'scene-b'), isFalse);
+    expect(dataB.chats.any((c) => c.id == 'scene-a'), isFalse);
+    serviceB.noModes = false;
+    expect((await serviceA.syncNow()).errors, isEmpty);
+    expect(
+      dataA.chats.singleWhere((c) => c.id == 'scene-b').mode!.settings['hero'],
+      'b',
+    );
+    expect(
+      dataB.chats.singleWhere((c) => c.id == 'scene-a').mode!.settings['hero'],
+      'a',
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('deleted chats persist as tombstones', () async {
@@ -233,13 +263,14 @@ void main() {
     addTearDown(service.dispose);
 
     await service.init();
-    await service.recordDeletedChats(['c1']);
+    await service.recordDeletedChats(['c1', 'rp'], modeIds: {'rp'});
 
     expect(store.tombstones.containsKey('c1'), isTrue);
 
     final reloaded = SyncStore(directory: () async => dir);
     await reloaded.load();
     expect(reloaded.tombstones['c1'], isNotNull);
+    expect(reloaded.deletion('rp').mode, isTrue);
   });
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/app_state.dart';
 import 'package:lm_chat/models.dart';
+import 'package:lm_chat/modes/chat_mode.dart';
 import 'package:lm_chat/screens/home_screen.dart';
 import 'package:lm_chat/theme.dart';
 import 'package:provider/provider.dart';
@@ -43,6 +44,22 @@ Future<void> _pumpHome(WidgetTester tester, AppState state) async {
 }
 
 void main() {
+  testWidgets('unavailable mode preserves the composer draft', (tester) async {
+    final state = AppState();
+    addTearDown(state.dispose);
+    final chat = _chat('scene')
+      ..mode = ModeBinding.fromJson({'formatVersion': 99});
+    state.data.chats.add(chat);
+    state.activeChat = chat;
+    await _pumpHome(tester, state);
+    await tester.enterText(_composer(), 'черновик');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.pump();
+    expect(_composerText(tester), 'черновик');
+    expect(chat.messages, hasLength(2));
+  });
+
   test('openNewChat does nothing while the active chat is empty', () {
     final state = AppState();
     addTearDown(state.dispose);

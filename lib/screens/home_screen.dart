@@ -486,6 +486,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (text.trim().isEmpty && attachments.isEmpty) return;
     final state = context.read<AppState>();
     final chat = state.activeChat;
+    if (chat != null && state.rejectUnavailableGeneration(chat)) return;
     final estimatedTokens = estimateTokens(text) + attachments.length * 256;
     if (chat != null &&
         state.exceedsContext(chat, text, imageCount: attachments.length)) {

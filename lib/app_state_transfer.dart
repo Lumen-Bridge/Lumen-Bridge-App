@@ -586,8 +586,20 @@ extension AppStateTransfer on AppState {
   }) {
     final target =
         chat ?? (options.scope == ExportScope.currentChat ? activeChat : null);
+    Map<String, dynamic> encodeChat(ChatSession item) {
+      final json = item.toJson(includeAttachments: options.includeAttachments);
+      if (!options.includeModes && item.mode != null) {
+        json.remove('mode');
+        json.remove('modeAncestors');
+        // A transcript must never overwrite its source on another device.
+        json['id'] = newId();
+        json['syncEnabled'] = false;
+      }
+      return json;
+    }
+
     if (target != null) {
-      return target.toJson(includeAttachments: options.includeAttachments);
+      return encodeChat(target);
     }
     return {
       'app': 'Lumen Bridge',
@@ -598,9 +610,7 @@ extension AppStateTransfer on AppState {
         'servers': data.servers
             .map((s) => s.toJson(includeSecrets: false))
             .toList(),
-      'chats': _chatsForExport(options)
-          .map((c) => c.toJson(includeAttachments: options.includeAttachments))
-          .toList(),
+      'chats': _chatsForExport(options).map(encodeChat).toList(),
       if (options.includeTemplates)
         'promptTemplates': data.promptTemplates.map((t) => t.toJson()).toList(),
     };

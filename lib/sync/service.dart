@@ -17,8 +17,15 @@ import 'models.dart';
 import 'server.dart';
 import 'store.dart';
 
-const _legacyWarning =
-    'Локальные чаты пропущены. Обновите Lumen Bridge на втором устройстве.';
+String _legacyWarning(SyncBundle all, SyncBundle sent) {
+  final skipped = all.chatCount - sent.chatCount;
+  final deletions = all.tombstones.length - sent.tombstones.length;
+  if (skipped == 0 && deletions == 0) return '';
+  final label = all.includesModes
+      ? 'Пропущены несовместимые чаты'
+      : 'Локальные чаты пропущены';
+  return '$label: $skipped, удалений: $deletions. Обновите Lumen Bridge на втором устройстве.';
+}
 
 typedef SyncBundleBuilder = Future<SyncBundle> Function(SyncIdentity identity);
 typedef SyncBundleApplier = Future<SyncMergeResult> Function(SyncBundle bundle);
@@ -62,7 +69,9 @@ class _PairingSession {
 }
 
 class _ExchangeSession {
+  final bool acceptsModes;
   _ExchangeSession({
+    required this.acceptsModes,
     required this.peerId,
     required this.requestKey,
     required this.responseKey,
@@ -172,6 +181,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
   Future<void> recordDeletedChats(
     Iterable<String> chatIds, {
     DateTime? at,
+    Set<String> modeIds = const {},
   }) async {
     if (!_initialized) return;
     final time = at ?? DateTime.now();
@@ -181,7 +191,13 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       if (id.isEmpty) continue;
       final current = _store.tombstones[id];
       if (current == null || time.isAfter(current)) {
-        _store.tombstones[id] = time;
+        _store.rememberDeletion(
+          SyncTombstone(
+            chatId: id,
+            deletedAt: time,
+            mode: modeIds.contains(id),
+          ),
+        );
         changed = true;
       }
     }
@@ -204,7 +220,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       }
       final current = _store.tombstones[chatId];
       if (current == null || tombstone.deletedAt.isAfter(current)) {
-        _store.tombstones[chatId] = tombstone.deletedAt;
+        _store.rememberDeletion(tombstone);
         changed = true;
       }
     }
@@ -730,7 +746,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
               result +
               SyncRunResult(
                 devices: 1,
-                errors: [if (skipped) '${peer.name}: $_legacyWarning'],
+                errors: [if (skipped.isNotEmpty) '${peer.name}: $skipped'],
                 chatsAdded: applied.chatsAdded,
                 chatsUpdated: applied.chatsUpdated,
                 chatsDeleted: applied.chatsDeleted,
@@ -754,7 +770,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     }
   }
 
-  Future<(SyncMergeResult, bool)> _exchangeWith(SyncPeer peer) async {
+  Future<(SyncMergeResult, String)> _exchangeWith(SyncPeer peer) async {
     final host = peer.lastHost;
     final port = peer.lastPort;
     if (host == null || port == null) {
@@ -770,6 +786,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     final begin = await _postJson(host, port, '/sync/exchange/begin', {
       'protocol': syncProtocolVersion,
       'sourceVersion': ChatSession.sourceVersion,
+      'modeVersion': SyncBundle.modeVersion,
       'deviceId': identity.deviceId,
       'ephPub': syncB64(ephPublic),
       'ts': clientTs,
@@ -820,14 +837,18 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       syncConcat([transcript, syncUtf8('|begin')]),
     );
     final confirmation = utf8.decode(proofPlain);
-    final acceptsSources = confirmation == 'ok:sources-v1';
+    final acceptsModes = confirmation == 'ok:sources-v1:modes-v1';
+    final acceptsSources = acceptsModes || confirmation == 'ok:sources-v1';
     if (!acceptsSources && confirmation != 'ok') {
       throw SyncException('Устройство не подтвердило ключ');
     }
 
     final snapshot = await buildBundle(identity);
-    final bundle = snapshot.forPeer(acceptsSources: acceptsSources);
-    final skipped = bundle.chatCount != snapshot.chatCount;
+    final bundle = snapshot.forPeer(
+      acceptsSources: acceptsSources,
+      acceptsModes: acceptsModes,
+    );
+    final skipped = _legacyWarning(snapshot, bundle);
     final sealed = await SyncCipher.seal(
       requestKey,
       bundle.encode(),
@@ -1185,7 +1206,11 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       32,
     );
     final sessionId = syncRandomId();
+    final acceptsModes =
+        body['sourceVersion'] == ChatSession.sourceVersion &&
+        body['modeVersion'] == SyncBundle.modeVersion;
     _exchanges[sessionId] = _ExchangeSession(
+      acceptsModes: acceptsModes,
       peerId: clientId,
       requestKey: requestKey,
       responseKey: responseKey,
@@ -1195,7 +1220,9 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     final proof = await SyncCipher.seal(
       responseKey,
       syncUtf8(
-        body['sourceVersion'] == ChatSession.sourceVersion
+        acceptsModes
+            ? 'ok:sources-v1:modes-v1'
+            : body['sourceVersion'] == ChatSession.sourceVersion
             ? 'ok:sources-v1'
             : 'ok',
       ),
@@ -1232,9 +1259,13 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     }
     final identity = await _ensureIdentity();
     final snapshot = await buildBundle(identity);
-    final local = snapshot.forPeer(acceptsSources: remote.supportsSources);
-    if (local.chatCount != snapshot.chatCount) {
-      AppLog.instance.warning(_legacyWarning);
+    final local = snapshot.forPeer(
+      acceptsSources: remote.supportsSources,
+      acceptsModes: session.acceptsModes && remote.supportsModes,
+    );
+    final warning = _legacyWarning(snapshot, local);
+    if (warning.isNotEmpty) {
+      AppLog.instance.warning(warning);
     }
     final response = await SyncCipher.seal(
       session.responseKey,

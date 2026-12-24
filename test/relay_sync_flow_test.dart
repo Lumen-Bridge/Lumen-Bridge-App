@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/models.dart';
+import 'package:lm_chat/modes/chat_mode.dart';
 import 'package:lm_chat/secret_store.dart';
 import 'package:lm_chat/sync/relay_sync.dart';
 import 'package:lm_chat/sync/store.dart';
@@ -298,6 +299,24 @@ Future<_RelayPair> _pair({
 }
 
 void main() {
+  test('mode envelope and scoped deletion round trip through relay', () async {
+    final chat = _chat('scene')
+      ..updateMode(
+        ModeBinding(
+          id: 'rp',
+          version: '1',
+          schemaVersion: 1,
+          settings: {'hero': 'pilot'},
+        ),
+      );
+    final pair = await _pair(dataA: AppData(chats: [chat]));
+    addTearDown(pair.dispose);
+    expect(pair.dataB.chats.single.mode!.settings['hero'], 'pilot');
+    pair.dataA.chats.clear();
+    await pair.clientA.syncNow();
+    await pair.clientB.syncNow();
+    expect(pair.dataB.chats, isEmpty);
+  });
   test(
     'local chats round-trip through relay without remote reassignment',
     () async {

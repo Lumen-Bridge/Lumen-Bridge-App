@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../l10n.dart';
 import '../models.dart';
 import 'bundle.dart';
 
@@ -107,6 +108,7 @@ SyncMergeResult mergeSyncBundle({
   for (final raw in remote.chats) {
     final remoteChat = ChatSession.fromJson(raw);
     if (remoteChat.id.trim().isEmpty) continue;
+    if (remoteChat.mode != null && !remote.supportsModes) continue;
 
     final mappedServer = serverMap[remoteChat.serverId];
     if (!remoteChat.isLiteRt && mappedServer != null) {
@@ -135,6 +137,7 @@ SyncMergeResult mergeSyncBundle({
       continue;
     }
 
+    if ((localChat.mode == null) != (remoteChat.mode == null)) continue;
     // Never combine private history with a remote chat sharing its ID.
     if (!localChat.syncEnabled || localChat.isLiteRt != remoteChat.isLiteRt) {
       continue;
@@ -146,7 +149,43 @@ SyncMergeResult mergeSyncBundle({
     if (busyChatIds.contains(localChat.id)) continue;
     if (localChat.messages.any((message) => message.hasPendingJob)) continue;
 
+    final here = localChat.mode?.fingerprint;
+    final there = remoteChat.mode?.fingerprint;
+    if (here != null && there != null && here != there) {
+      final descendant = remoteChat.modeAncestors.contains(here);
+      final ancestor = localChat.modeAncestors.contains(there);
+      final conflict = descendant == ancestor;
+      final remoteWins = conflict
+          ? remoteChat.updatedAt.isAfter(localChat.updatedAt) ||
+                (remoteChat.updatedAt.isAtSameMomentAs(localChat.updatedAt) &&
+                    there.compareTo(here) > 0)
+          : descendant;
+      if (conflict) {
+        // Preserve the losing scene before merging any messages. Stable ids
+        // prevent another copy when the same offline edit is replayed.
+        final losing = remoteWins ? localChat : remoteChat;
+        final id = '${losing.id}-conflict-${losing.mode!.fingerprint}';
+        if (!localChats.containsKey(id)) {
+          final copy = ChatSession.fromJson(losing.toJson()..['id'] = id)
+            ..title = L10n.tf('Конфликт режима · {title}', {
+              'title': losing.title,
+            })
+            ..archived = false
+            ..syncEnabled = false;
+          data.chats.add(copy);
+          localChats[id] = copy;
+          result = result + const SyncMergeResult(chatsAdded: 1);
+        }
+      }
+      if (remoteWins) {
+        localChat.mode = remoteChat.mode;
+        localChat.modeAncestors = remoteChat.modeAncestors;
+      }
+    }
     final chatResult = _mergeChat(localChat, remoteChat);
+    if (!chatResult.changed && localChat.mode?.fingerprint != here) {
+      result = result + const SyncMergeResult(chatsUpdated: 1);
+    }
     if (chatResult.changed) {
       result =
           result +
@@ -164,6 +203,10 @@ SyncMergeResult mergeSyncBundle({
   for (final tombstone in remote.tombstones) {
     final localChat = localChats[tombstone.chatId];
     if (localChat == null || !localChat.syncEnabled) continue;
+    if ((localChat.mode != null) != tombstone.mode ||
+        (tombstone.mode && !remote.supportsModes)) {
+      continue;
+    }
     if (busyChatIds.contains(localChat.id)) continue;
     if (localChat.messages.any((message) => message.hasPendingJob)) continue;
     if (localChat.updatedAt.isAfter(tombstone.deletedAt)) continue;

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'modes/chat_mode.dart';
+
 final Random _idRandom = Random.secure();
 String newId() =>
     '${DateTime.now().microsecondsSinceEpoch}-${_idRandom.nextInt(0x7fffffff)}';
@@ -2284,6 +2286,8 @@ class ChatSession {
     this.repeatPenalty = 1.0,
     this.maxTokens = -1,
     this.systemPrompt = '',
+    this.mode,
+    this.modeAncestors = const [],
     this.responseFormat = const ResponseFormat(),
     this.launch = const LaunchSettings(),
     this.pinned = false,
@@ -2316,6 +2320,26 @@ class ChatSession {
 
   int maxTokens;
   String systemPrompt;
+  ModeBinding? mode;
+  List<String> modeAncestors;
+
+  /// Keep a bounded lineage so offline edits can be distinguished from
+  /// successive updates. An older common base may produce a safe extra copy.
+  void updateMode(ModeBinding next) {
+    final previous = mode;
+    if (previous?.fingerprint == next.fingerprint) return;
+    if (previous != null) {
+      modeAncestors = List.unmodifiable(
+        {
+          previous.fingerprint,
+          ...modeAncestors,
+        }.where((v) => v != next.fingerprint).take(32),
+      );
+    }
+    mode = next;
+    updatedAt = DateTime.now();
+  }
+
   ResponseFormat responseFormat;
   LaunchSettings launch;
   bool pinned;
@@ -2353,6 +2377,8 @@ class ChatSession {
     repeatPenalty: repeatPenalty,
     maxTokens: maxTokens,
     systemPrompt: systemPrompt,
+    mode: mode,
+    modeAncestors: List.unmodifiable(modeAncestors),
     responseFormat: responseFormat,
     launch: launch,
     pinned: pinned,
@@ -2385,6 +2411,9 @@ class ChatSession {
     if (repeatPenalty != 1.0) 'repeatPenalty': repeatPenalty,
     'maxTokens': maxTokens,
     'systemPrompt': systemPrompt,
+    if (mode != null) 'mode': mode!.toJson(),
+    if (mode != null && modeAncestors.isNotEmpty)
+      'modeAncestors': modeAncestors,
     if (responseFormat.isStructured) 'responseFormat': responseFormat.toJson(),
     'launch': launch.toJson(),
     if (pinned) 'pinned': true,
@@ -2423,6 +2452,14 @@ class ChatSession {
         .toDouble(),
     maxTokens: normalizeMaxTokens((json['maxTokens'] as num?)?.toInt() ?? -1),
     systemPrompt: json['systemPrompt'] as String? ?? '',
+    mode: json.containsKey('mode') ? ModeBinding.fromJson(json['mode']) : null,
+    modeAncestors: json.containsKey('mode') && json['modeAncestors'] is List
+        ? (json['modeAncestors'] as List)
+              .whereType<String>()
+              .where((s) => s.length == 64)
+              .take(32)
+              .toList(growable: false)
+        : const [],
     responseFormat: json['responseFormat'] is Map
         ? ResponseFormat.fromJson(
             Map<String, dynamic>.from(json['responseFormat'] as Map),

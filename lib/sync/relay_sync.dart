@@ -83,6 +83,12 @@ class RelaySyncRecord {
   final bool deleted;
   final Uint8List ciphertext;
   final int seq;
+
+  // Deletion records have no payload. Namespace mode ids on the relay so
+  // a client unaware of modes cannot delete a same-id ordinary chat.
+  String get sessionId => chatId.startsWith(RelayChatPayload.modePrefix)
+      ? chatId.substring(RelayChatPayload.modePrefix.length)
+      : chatId;
 }
 
 /// E2E chat sync through the relay account API.
@@ -98,7 +104,7 @@ class RelayChatSync extends ChangeNotifier {
     required RelayAccount? Function() account,
     required Future<String?> Function(RelayAccount account) accessToken,
     required Future<void> Function() onMerged,
-    required void Function(String chatId) onChatRemoved,
+    required void Function(ChatSession chat) onChatRemoved,
   }) : _store = store,
        _data = data,
        _busyChatIds = busyChatIds,
@@ -113,7 +119,7 @@ class RelayChatSync extends ChangeNotifier {
   final RelayAccount? Function() _account;
   final Future<String?> Function(RelayAccount account) _accessToken;
   final Future<void> Function() _onMerged;
-  final void Function(String chatId) _onChatRemoved;
+  final void Function(ChatSession chat) _onChatRemoved;
 
   final http.Client _client = http.Client();
   final Map<String, String> _blobData = {};
@@ -571,10 +577,13 @@ class RelayChatSync extends ChangeNotifier {
       var retryFrom = 0;
       for (final record in result.records) {
         if (record.deviceId == _store.identity?.deviceId) continue;
-        if (_data().chats.any((c) => c.id == record.chatId && !c.syncEnabled)) {
+        if (_data().chats.any(
+          (c) =>
+              RelayChatPayload.recordId(c) == record.chatId && !c.syncEnabled,
+        )) {
           continue;
         }
-        if (busy.contains(record.chatId)) {
+        if (busy.contains(record.sessionId) || busy.contains(record.chatId)) {
           // Do not overwrite a chat that is generating here, and do not skip
           // its record for good: hold the cursor before it so the next sync
           // retries once the answer finishes. Later records in the batch are
@@ -636,7 +645,14 @@ class RelayChatSync extends ChangeNotifier {
     final decoded = jsonDecode(utf8.decode(plain));
     if (decoded is! Map) return true;
     final map = RelayChatPayload.decode(decoded);
-    if (map['id'] != record.chatId) return true;
+    final sessionId = map['id'];
+    if (sessionId is! String ||
+        record.chatId !=
+            (map.containsKey('mode')
+                ? '${RelayChatPayload.modePrefix}$sessionId'
+                : sessionId)) {
+      return true;
+    }
     final hydrated = await _hydrateAttachments(map, key, account);
 
     final serverKey = map.remove('syncServerKey')?.toString() ?? '';
@@ -670,9 +686,7 @@ class RelayChatSync extends ChangeNotifier {
       busyChatIds: _busyChatIds(),
     );
     if (result.changed) {
-      final chat = _data().chats
-          .where((item) => item.id == record.chatId)
-          .toList();
+      final chat = _data().chats.where((item) => item.id == sessionId).toList();
       if (chat.isNotEmpty) {
         _store.relay.synced[record.chatId] =
             chat.first.updatedAt.millisecondsSinceEpoch;
@@ -776,7 +790,9 @@ class RelayChatSync extends ChangeNotifier {
 
   Future<void> _applyTombstone(RelaySyncRecord record) async {
     final chats = _data().chats;
-    final index = chats.indexWhere((chat) => chat.id == record.chatId);
+    final index = chats.indexWhere(
+      (chat) => RelayChatPayload.recordId(chat) == record.chatId,
+    );
     if (index < 0) {
       _store.relay.synced.remove(record.chatId);
       return;
@@ -789,7 +805,7 @@ class RelayChatSync extends ChangeNotifier {
     }
     chats.removeAt(index);
     _store.relay.synced.remove(record.chatId);
-    _onChatRemoved(record.chatId);
+    _onChatRemoved(chat);
     await _onMerged();
   }
 
@@ -806,9 +822,10 @@ class RelayChatSync extends ChangeNotifier {
     final updates = <String, int>{};
     final deletions = <String>[];
     for (final chat in _data().chats) {
-      existing.add(chat.id);
+      final recordId = RelayChatPayload.recordId(chat);
+      existing.add(recordId);
       if (!chat.syncEnabled) {
-        _store.relay.synced.remove(chat.id);
+        _store.relay.synced.remove(recordId);
         continue;
       }
       if (busy.contains(chat.id)) continue;
@@ -817,18 +834,18 @@ class RelayChatSync extends ChangeNotifier {
       // other devices.
       if (chat.messages.isEmpty) continue;
       final updated = chat.updatedAt.millisecondsSinceEpoch;
-      final previous = _store.relay.synced[chat.id] ?? 0;
+      final previous = _store.relay.synced[recordId] ?? 0;
       if (updated <= previous) continue;
       final revision = updated > previous ? updated : previous + 1;
       final payload = await _prepareChat(chat, key, account);
       final recordKey = await _recordKey(
         key,
         scope,
-        chat.id,
+        recordId,
         identity.deviceId,
       );
       final aad = syncUtf8(
-        'record|$scope|${chat.id}|${identity.deviceId}|$revision',
+        'record|$scope|$recordId|${identity.deviceId}|$revision',
       );
       final sealed = await SyncCipher.seal(
         recordKey,
@@ -836,13 +853,13 @@ class RelayChatSync extends ChangeNotifier {
         aad,
       );
       records.add({
-        'chat_id': chat.id,
+        'chat_id': recordId,
         'device_id': identity.deviceId,
         'revision': revision,
         'deleted': false,
         'ciphertext': base64Encode(sealed),
       });
-      updates[chat.id] = revision;
+      updates[recordId] = revision;
       if (records.length >= 50) {
         await _sendRecords(api, records);
         records.clear();
@@ -1166,12 +1183,27 @@ class _Api {
 /// Relay delivers a single encrypted record to devices of different versions.
 /// Legacy readers see an empty draft without messages and skip it.
 abstract final class RelayChatPayload {
+  static const modePrefix = 'mode-v1-';
+  static String recordId(ChatSession chat) =>
+      chat.mode == null ? chat.id : '$modePrefix${chat.id}';
+
   static Map<String, dynamic> encode(Map<String, dynamic> chat) =>
-      ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix)
+      chat.containsKey('mode')
+      ? {'modeVersion': SyncBundle.modeVersion, 'modeChat': chat}
+      : ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix)
       ? {'sourceVersion': ChatSession.sourceVersion, 'localChat': chat}
       : chat;
 
   static Map<String, dynamic> decode(Map decoded) {
+    if (decoded.containsKey('modeChat')) {
+      final inner = decoded['modeChat'];
+      if (decoded['modeVersion'] != SyncBundle.modeVersion ||
+          inner is! Map ||
+          !inner.containsKey('mode')) {
+        throw const FormatException('Unsupported mode chat');
+      }
+      return Map<String, dynamic>.from(inner);
+    }
     if (!decoded.containsKey('localChat')) {
       return Map<String, dynamic>.from(decoded);
     }
