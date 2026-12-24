@@ -2230,6 +2230,9 @@ class ChatMessage {
   }
 }
 
+/// Device preference. Never stored in individual chats or sync records.
+enum LiteRtMode { cpu, gpu, disabled }
+
 enum SourceKind { remote, liteRt }
 
 typedef SourceRef = ({SourceKind kind, String id});
@@ -2563,6 +2566,7 @@ class AppData {
     this.manualChatOrder = false,
     this.setupDone = false,
     this.backgroundGeneration = true,
+    this.liteRtMode = LiteRtMode.cpu,
     this.autoCheckUpdates = true,
     this.skippedUpdateTag = '',
     this.lastUpdateCheck,
@@ -2638,6 +2642,7 @@ class AppData {
   /// Keep the process awake with a foreground service while an answer is being
   /// generated, so Android does not freeze the connection.
   bool backgroundGeneration;
+  LiteRtMode liteRtMode;
 
   /// Check GitHub Releases on startup (at most once every few hours).
   bool autoCheckUpdates;
@@ -2690,6 +2695,7 @@ class AppData {
     if (manualChatOrder) 'manualChatOrder': true,
     'setupDone': setupDone,
     'backgroundGeneration': backgroundGeneration,
+    'liteRtMode': liteRtMode.name,
     'autoCheckUpdates': autoCheckUpdates,
     if (skippedUpdateTag.isNotEmpty) 'skippedUpdateTag': skippedUpdateTag,
     if (lastUpdateCheck != null)
@@ -2758,6 +2764,11 @@ class AppData {
     manualChatOrder: json['manualChatOrder'] as bool? ?? false,
     setupDone: json['setupDone'] as bool? ?? false,
     backgroundGeneration: json['backgroundGeneration'] as bool? ?? true,
+    liteRtMode: switch (json['liteRtMode']) {
+      'gpu' => LiteRtMode.gpu,
+      'disabled' => LiteRtMode.disabled,
+      _ => LiteRtMode.cpu,
+    },
     autoCheckUpdates: json['autoCheckUpdates'] as bool? ?? true,
     skippedUpdateTag: json['skippedUpdateTag'] as String? ?? '',
     lastUpdateCheck: DateTime.tryParse(

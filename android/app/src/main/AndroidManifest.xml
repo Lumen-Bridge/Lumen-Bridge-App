@@ -17,6 +17,9 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="true">
+        <!-- Optional GPU driver dependencies specified by LiteRT-LM. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false"/>
+        <uses-native-library android:name="libvndksupport.so" android:required="false"/>
         <!-- Cleartext is required for arbitrary RFC1918 LM Studio addresses:
              Network Security Config has no CIDR support. Every request is
              validated in lib/models.dart, which rejects public HTTP. -->

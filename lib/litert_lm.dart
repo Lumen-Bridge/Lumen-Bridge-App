@@ -7,6 +7,7 @@ import 'chat_chunks.dart';
 import 'inference/contracts.dart';
 import 'l10n.dart';
 import 'model_store.dart';
+import 'models.dart';
 
 export 'model_store.dart';
 
@@ -17,6 +18,11 @@ class LiteRtLm {
   static final instance = LiteRtLm();
   String? _active;
   Stream<ChatChunk> generate(GenerationRequest request) {
+    if (request.liteRtMode == LiteRtMode.disabled) {
+      return Stream.error(
+        ApiException(L10n.t('Локальная генерация отключена')),
+      );
+    }
     final history = request.history;
     if (_active != null) {
       return Stream.error(ApiException(L10n.t('Локальная модель занята')));
@@ -41,9 +47,18 @@ class LiteRtLm {
 
     final output = StreamController<ChatChunk>();
     channel.setMethodCallHandler((call) async {
-      if (call.method == 'chunk' &&
-          call.arguments['id'] == id &&
-          !output.isClosed) {
+      if (output.isClosed || call.arguments['id'] != id) return;
+      if (call.method == 'fallback') {
+        output.add(
+          ChatChunk(
+            '',
+            '',
+            notice: L10n.t(
+              'Не удалось запустить GPU. Ответ генерируется на CPU.',
+            ),
+          ),
+        );
+      } else if (call.method == 'chunk') {
         output.add(ChatChunk(call.arguments['text'] as String, ''));
       }
     });
@@ -52,6 +67,7 @@ class LiteRtLm {
         await channel.invokeMethod<void>('generate', {
           'id': id,
           'key': key,
+          'backend': request.liteRtMode.name,
           'history': history,
           'temperature': request.temperature,
           'topK': request.topK,

@@ -6,14 +6,16 @@ from statistics import median
 
 
 def summarize(lines):
-    timings = {"false": [], "true": []}
+    timings = {}
     rss = []
     peak = []
     for line in lines:
         match = re.search(r"warm=(true|false) readyMs=(\d+) firstMs=(\d+) totalMs=(\d+)", line)
         if not match:
             continue
-        timings[match[1]].append(tuple(map(int, match.groups()[1:])))
+        backend = re.search(r"backend=(CPU|GPU)\b", line)
+        group = (backend[1] if backend else "unknown", match[1])
+        timings.setdefault(group, []).append(tuple(map(int, match.groups()[1:])))
         for field, values in (("VmRSS", rss), ("VmHWM", peak)):
             value = re.search(field + r":\s*(\d+) kB", line)
             if value:
@@ -21,10 +23,10 @@ def summarize(lines):
 
     if not any(timings.values()):
         raise SystemExit("No completed LiteRtMetrics samples with a text response.")
-    for warm, samples in timings.items():
+    for (backend, warm), samples in sorted(timings.items()):
         if samples:
             ready, first, total = map(median, zip(*samples))
-            print(f"warm={warm} n={len(samples)} median ready={ready:g} ms "
+            print(f"backend={backend} warm={warm} n={len(samples)} median ready={ready:g} ms "
                   f"first={first:g} ms total={total:g} ms")
     if rss:
         print("Process RSS after each reply (MiB)", " ".join(f"{n:.1f}" for n in rss))

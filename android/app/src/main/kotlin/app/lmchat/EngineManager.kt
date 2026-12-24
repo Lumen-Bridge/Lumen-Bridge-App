@@ -19,6 +19,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 internal class EngineManager(
     private val context: Context,
     private val store: ModelStore,
+    private val fallback: (String) -> Unit,
     private val emit: (String, String) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -26,9 +27,13 @@ internal class EngineManager(
         removeOnCancelPolicy = true
         setExecuteExistingDelayedTasksAfterShutdownPolicy(false)
     }
-    private val cache = EngineCache(worker, store) { file ->
+    private val cache = EngineCache(worker, store) { file, backend ->
         Engine(EngineConfig(
-            modelPath = file.absolutePath, backend = Backend.CPU(),
+            modelPath = file.absolutePath,
+            backend = when (backend) {
+                Accelerator.CPU -> Backend.CPU()
+                Accelerator.GPU -> Backend.GPU()
+            },
             cacheDir = context.cacheDir.absolutePath,
         )).apply { initialize() }
     }
@@ -89,13 +94,27 @@ internal class EngineManager(
         if (active != null) return result.error("busy", null, null)
         if (!Process.is64Bit()) return result.error("unsupported", null, null)
         val key = call.argument<String>("key").orEmpty()
+        val preferred = when (call.argument<String>("backend")) {
+            "gpu" -> Accelerator.GPU
+            null, "cpu" -> Accelerator.CPU
+            else -> return result.error("disabled", null, null)
+        }
         val request = Request(call)
         active = request
         worker.execute {
             val error = try {
-                if (!request.cancelled) {
-                    cache.run(key, { !request.cancelled && canRetain() }) { engine, warm ->
-                        request.run(engine, warm)
+                generateWithFallback(
+                    preferred, { request.cancelled }, { request.startedOutput },
+                    onFallback = {
+                        main.post {
+                            if (!detached && !request.cancelled && active === request) {
+                                fallback(request.id)
+                            }
+                        }
+                    },
+                ) { backend ->
+                    cache.run(key, { !request.cancelled && canRetain() }, backend) { engine, warm ->
+                        request.run(engine, warm, backend)
                     }
                 }
                 null
@@ -133,9 +152,10 @@ internal class EngineManager(
         }
 
         private val started = SystemClock.elapsedRealtime()
-        private var firstMs = -1L
+        @Volatile private var firstMs = -1L
+        val startedOutput get() = firstMs >= 0
 
-        fun run(engine: Engine, warm: Boolean) {
+        fun run(engine: Engine, warm: Boolean, backend: Accelerator) {
             val readyMs = SystemClock.elapsedRealtime() - started
             if (cancelled) return
             val turns = call.argument<List<Map<String, String>>>("history")!!
@@ -169,7 +189,7 @@ internal class EngineManager(
                             .joinToString(" ")
                     }
                 }.getOrDefault("")
-                Log.d("LiteRtMetrics", "warm=$warm readyMs=$readyMs firstMs=$firstMs totalMs=$elapsed $usage")
+                Log.d("LiteRtMetrics", "backend=$backend warm=$warm readyMs=$readyMs firstMs=$firstMs totalMs=$elapsed $usage")
             }
         }
 
@@ -207,7 +227,7 @@ internal class EngineManager(
                     )
                 }
                 done.await()
-                failure?.let { throw IllegalStateException(it) }
+                failure?.let { throw it }
             } finally {
                 synchronized(this) { conversation = null }
             }

@@ -1043,7 +1043,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final small = MediaQuery.sizeOf(context).width < LumenStyle.phone;
     final source = context.select<AppState, String>(
       (state) => state.activeChat?.isLiteRt == true
-          ? 'LiteRT-LM · CPU'
+          ? state.liteRtLabel
           : sourceLabel(
               state.serverById(state.activeChat?.serverId) ??
                   state.activeServer,

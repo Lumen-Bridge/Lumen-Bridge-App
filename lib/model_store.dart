@@ -19,6 +19,16 @@ abstract final class ModelStore {
   static final activeKey = ValueNotifier<String?>(null);
   static String? _importId;
 
+  static Future<void> evict() async {
+    try {
+      await channel.invokeMethod<void>('evict');
+    } on MissingPluginException {
+      // No resident Android engine on this platform.
+    } on PlatformException {
+      // An already detached engine is cleaned up by its own lifecycle.
+    }
+  }
+
   static Future<bool> cacheEnabled() async =>
       await channel.invokeMethod<bool>('cacheEnabled') ?? false;
 

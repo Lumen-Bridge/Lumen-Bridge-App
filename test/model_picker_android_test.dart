@@ -43,6 +43,7 @@ void main() {
         ];
       });
       messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        if (call.method == 'evict') return null;
         if (call.method == 'cacheEnabled') return cache;
         if (call.method == 'setCacheEnabled') {
           cache = call.arguments as bool;
@@ -78,6 +79,15 @@ void main() {
         ),
       );
       await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GPU'));
+      await tester.pumpAndSettle();
+      expect(state.data.liteRtMode.name, 'gpu');
+      await tester.tap(find.text('Выкл.'));
+      await tester.pumpAndSettle();
+      expect(state.data.liteRtMode.name, 'disabled');
+      expect(find.byType(SwitchListTile), findsNothing);
+      await tester.tap(find.text('CPU'));
       await tester.pumpAndSettle();
       final toggle = find.byType(SwitchListTile);
       expect(tester.widget<SwitchListTile>(toggle).value, isFalse);

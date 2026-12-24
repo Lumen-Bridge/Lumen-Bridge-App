@@ -1,7 +1,31 @@
 part of 'app_state.dart';
 
 extension AppStateGeneration on AppState {
-  // -------------------------------------------------------------------- chat
+  String get liteRtLabel => switch (data.liteRtMode) {
+    LiteRtMode.cpu => 'LiteRT-LM · CPU',
+    LiteRtMode.gpu => 'LiteRT-LM · GPU / CPU',
+    LiteRtMode.disabled => L10n.t('LiteRT-LM · выключено'),
+  };
+
+  void setLiteRtMode(LiteRtMode mode) {
+    if (mode == data.liteRtMode) return;
+    data.liteRtMode = mode;
+    if (mode == LiteRtMode.disabled) {
+      for (final chat in data.chats.where((chat) => chat.isLiteRt)) {
+        _generation.stop(chat.id);
+      }
+    }
+    unawaited(ModelStore.evict());
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  bool _rejectDisabledLocal(ChatSession chat) {
+    if (!chat.isLiteRt || data.liteRtMode != LiteRtMode.disabled) return false;
+    statusMessage = L10n.t('Локальная генерация отключена');
+    notifyListeners();
+    return true;
+  }
 
   /// Re-attaches to answers whose bridge jobs were still running when the app
   /// was closed. The generation itself continued on the server.
@@ -174,6 +198,7 @@ extension AppStateGeneration on AppState {
       return;
     }
 
+    if (_rejectDisabledLocal(chat)) return;
     if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
@@ -243,6 +268,7 @@ extension AppStateGeneration on AppState {
   Future<void> continueGeneration() async {
     final chat = activeChat;
     if (chat == null || isGenerating(chat)) return;
+    if (_rejectDisabledLocal(chat)) return;
     if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;
@@ -373,6 +399,7 @@ extension AppStateGeneration on AppState {
     );
 
     final stream = _generation.begin(
+      liteRtMode: data.liteRtMode,
       server: server,
       chat: chat,
       placeholder: placeholder,
@@ -694,6 +721,7 @@ extension AppStateGeneration on AppState {
     ChatMessage userMessage,
   ) async {
     if (!userMessage.isUser || isGenerating(chat)) return;
+    if (_rejectDisabledLocal(chat)) return;
     if (isDisconnected && !chat.isLiteRt) {
       _rejectDisconnected();
       return;

@@ -569,8 +569,13 @@ class L10n {
     'Удалить файл модели?': 'Delete the model file?',
     'История сохранится. Чтобы продолжить чат, понадобится снова импортировать модель.':
         'History will be kept. Import the model again to resume chatting.',
-    'Генерация на устройстве · CPU · только текст':
-        'On-device inference · CPU · text only',
+    'Генерация на устройстве · только текст': 'On-device inference · text only',
+    'Локальная генерация отключена': 'On-device generation is disabled',
+    'LiteRT-LM · выключено': 'LiteRT-LM · disabled',
+    'Локальная генерация отключена. Чаты и файлы моделей сохранены.': 'On-device generation is disabled. Your chats and model files are preserved.',
+    'GPU экспериментальный. При ошибке до начала ответа приложение повторит запрос на CPU.': 'GPU is experimental. If it fails before the response starts, the app will retry on CPU.',
+    'Не удалось запустить GPU. Ответ генерируется на CPU.':
+        'GPU failed before the response started. Retrying on CPU.',
     'Выберите модель или импортируйте доверенный файл .litertlm. Файл останется на устройстве. Синхронизация чатов работает по вашим настройкам.': 'Select a model or import a trusted .litertlm file. The file stays on this device. Chats sync according to your settings.',
     'Импортировать .litertlm': 'Import .litertlm',
     'Сегодня': 'Today',
@@ -1303,6 +1308,7 @@ class L10n {
     'Перезапуски движка': 'Engine restarts',
     'Модальности': 'Modalities',
     'GPU': 'GPU',
+    'Выкл.': 'Off',
     'colibri обслуживает одну модель на процесс. Модель, контекст, '
             'GPU и KV-слоты задаются при запуске `coli serve`, а не через '
             'API. Чтобы сменить модель, перезапустите сервер с другим '

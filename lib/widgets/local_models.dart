@@ -161,6 +161,9 @@ class _ModelsState extends State<_Models> {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final mode = state.data.liteRtMode;
+    final disabled = mode == LiteRtMode.disabled;
     final theme = Theme.of(context);
     final fraction = total == null || copied == null
         ? null
@@ -176,12 +179,34 @@ class _ModelsState extends State<_Models> {
           children: [
             Text('LiteRT-LM', style: theme.textTheme.headlineSmall),
             const SizedBox(height: 8),
-            const Text('Генерация на устройстве · CPU · только текст'),
+            const Text('Генерация на устройстве · только текст'),
+            const SizedBox(height: 12),
+            SegmentedButton<LiteRtMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: LiteRtMode.cpu, label: Text('CPU')),
+                ButtonSegment(value: LiteRtMode.gpu, label: Text('GPU')),
+                ButtonSegment(value: LiteRtMode.disabled, label: Text('Выкл.')),
+              ],
+              selected: {mode},
+              onSelectionChanged: busy
+                  ? null
+                  : (values) => state.setLiteRtMode(values.single),
+            ),
+            const SizedBox(height: 8),
+            if (mode == LiteRtMode.gpu)
+              const Text(
+                'GPU экспериментальный. При ошибке до начала ответа приложение повторит запрос на CPU.',
+              ),
+            if (disabled)
+              const Text(
+                'Локальная генерация отключена. Чаты и файлы моделей сохранены.',
+              ),
             const SizedBox(height: 8),
             const Text(
               'Выберите модель или импортируйте доверенный файл .litertlm. Файл останется на устройстве. Синхронизация чатов работает по вашим настройкам.',
             ),
-            if (cacheEnabled != null)
+            if (!disabled && cacheEnabled != null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Быстрый повторный запуск'),
@@ -218,7 +243,9 @@ class _ModelsState extends State<_Models> {
                           ? 'Локальная модель занята'
                           : '${formatSize(model.bytes)} · ${model.key.substring(0, 12)}',
                     ),
-                    onTap: busy ? null : () => _configure(selected: model),
+                    onTap: busy || disabled
+                        ? null
+                        : () => _configure(selected: model),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline),
                       tooltip: L10n.t('Удалить'),

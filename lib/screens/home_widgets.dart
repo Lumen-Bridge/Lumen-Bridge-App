@@ -549,7 +549,7 @@ class _EmptyChat extends StatelessWidget {
               const SizedBox(height: 7),
               Text(
                 chat?.isLiteRt == true
-                    ? 'LiteRT-LM · CPU'
+                    ? state.liteRtLabel
                     : server?.name ?? L10n.t('нет сервера'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium

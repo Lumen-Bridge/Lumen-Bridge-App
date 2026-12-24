@@ -15,7 +15,9 @@ class LiteRtChannel(private val context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "lm_chat/litert")
     private val models = MethodChannel(messenger, "lm_chat/litert/models")
     private val store = ModelStore(File(context.filesDir, "litert"))
-    private val engine = EngineManager(context, store) { id, text ->
+    private val engine = EngineManager(context, store, fallback = { id ->
+        channel.invokeMethod("fallback", mapOf("id" to id))
+    }) { id, text ->
         channel.invokeMethod("chunk", mapOf("id" to id, "text" to text))
     }
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +40,10 @@ class LiteRtChannel(private val context: Context, messenger: BinaryMessenger) {
                 "cacheEnabled" -> return@setMethodCallHandler result.success(engine.enabled)
                 "setCacheEnabled" -> {
                     engine.setCaching(call.arguments == true)
+                    return@setMethodCallHandler result.success(null)
+                }
+                "evict" -> {
+                    engine.evict()
                     return@setMethodCallHandler result.success(null)
                 }
                 "select" -> {

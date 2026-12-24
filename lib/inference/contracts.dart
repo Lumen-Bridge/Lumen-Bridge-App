@@ -50,6 +50,7 @@ class GenerationRequest {
     required this.source,
     required List<Map<String, dynamic>> history,
     this.operation = GenerationOperation.send,
+    this.liteRtMode = LiteRtMode.cpu,
     this.jobId,
     this.since = 0,
   }) : requestId = newId(),
@@ -67,6 +68,7 @@ class GenerationRequest {
   final String requestId, chatId, model;
   final SourceRef source;
   final GenerationOperation operation;
+  final LiteRtMode liteRtMode;
   final String? jobId;
   final int since;
   final List<Map<String, dynamic>> history;

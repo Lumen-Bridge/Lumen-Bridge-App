@@ -115,6 +115,69 @@ void main() {
     expect(chat.messages.single.content, 'text');
   });
 
+  test(
+    'GPU fallback produces a single reply with a notice and no server call',
+    () async {
+      final chat = state.newChat(local: model);
+      state.setLiteRtMode(LiteRtMode.gpu);
+      var calls = 0;
+      messenger.setMockMethodCallHandler(LiteRtLm.channel, (call) async {
+        calls++;
+        expect(call.arguments['backend'], 'gpu');
+        final id = call.arguments['id'] as String;
+        await messenger.handlePlatformMessage(
+          LiteRtLm.channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('fallback', {'id': id}),
+          ),
+          (_) {},
+        );
+        await emit(id, 'result');
+        return null;
+      });
+      await state.send('hello');
+      expect(calls, 1);
+      expect(chat.messages, hasLength(2));
+      expect(chat.messages.last.content, 'result');
+      expect(chat.messages.last.notice, contains('CPU'));
+      expect(AppData.fromJson(state.data.toJson()).liteRtMode, LiteRtMode.gpu);
+      expect(chat.toJson().containsKey('liteRtMode'), isFalse);
+    },
+  );
+
+  test(
+    'disabled mode keeps local history unchanged and can be reversed',
+    () async {
+      final chat = state.newChat(local: model);
+      chat.messages.addAll([
+        ChatMessage(id: 'u', role: 'user', content: 'hi'),
+        ChatMessage(id: 'a', role: 'assistant', content: 'hello'),
+      ]);
+      final before = jsonEncode(chat.toJson());
+      var calls = 0;
+      messenger.setMockMethodCallHandler(LiteRtLm.channel, (call) async {
+        calls++;
+        await emit(call.arguments['id'], 'next');
+        return null;
+      });
+      state.setLiteRtMode(LiteRtMode.disabled);
+      expect(
+        AppData.fromJson(state.data.toJson()).liteRtMode,
+        LiteRtMode.disabled,
+      );
+      await state.send('new');
+      await state.regenerate();
+      await state.continueGeneration();
+      expect(calls, 0);
+      expect(jsonEncode(chat.toJson()), before);
+      expect(state.remoteForChat(chat), isNull);
+      state.setLiteRtMode(LiteRtMode.cpu);
+      await state.send('new');
+      expect(calls, 1);
+      expect(chat.messages.last.content, 'next');
+    },
+  );
+
   test('local generation works while disconnected and retains roles and visible history', () async {
     state.data.activeServerId = '';
     final chat = state.newChat(local: model)..systemPrompt = 'system';
@@ -131,6 +194,7 @@ void main() {
     expect(chat.messages.last.content, 'Hello');
     await state.send('second');
     expect(requests.last['key'], model.key);
+    expect(requests.last['backend'], 'cpu');
     expect(requests.last['history'], [
       {'role': 'system', 'content': 'system'},
       {'role': 'user', 'content': 'first'},

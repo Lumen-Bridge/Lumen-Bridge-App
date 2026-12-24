@@ -29,12 +29,14 @@ class GenerationController {
     void Function()? onJobChanged,
     void Function(bool)? onRetryChanged,
     GenerationOperation operation = GenerationOperation.send,
+    LiteRtMode liteRtMode = LiteRtMode.cpu,
   }) {
     final request = GenerationRequest(
       chat: chat,
       source: SourceResolver.resolve(chat, server),
       history: history,
       operation: operation,
+      liteRtMode: liteRtMode,
     );
     return _register(request, server, (event) {
       switch (event) {

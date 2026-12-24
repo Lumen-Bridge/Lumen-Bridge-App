@@ -13,9 +13,9 @@ internal class EngineCache<E : AutoCloseable>(
     private val worker: ScheduledExecutorService,
     private val store: ModelStore,
     private val idleMillis: Long = 120_000L,
-    private val load: (File) -> E,
+    private val load: (File, Accelerator) -> E,
 ) {
-    private class Entry<E>(val key: String, val file: File, val engine: E)
+    private class Entry<E>(val key: String, val file: File, val backend: Accelerator, val engine: E)
     private var resident: Entry<E>? = null
     private var expiry: ScheduledFuture<*>? = null
 
@@ -32,23 +32,28 @@ internal class EngineCache<E : AutoCloseable>(
         }
     }
 
-    private fun open(key: String): Entry<E> {
+    private fun open(key: String, backend: Accelerator): Entry<E> {
         val file = store.acquire(key)
         try {
             store.checkHeader(file)
-            return Entry(key, file, load(file))
+            return Entry(key, file, backend, load(file, backend))
         } catch (failure: Throwable) {
             store.release(file)
             throw failure
         }
     }
 
-    fun run(key: String, retain: () -> Boolean, request: (E, Boolean) -> Unit) {
+    fun run(
+        key: String,
+        retain: () -> Boolean,
+        backend: Accelerator = Accelerator.CPU,
+        request: (E, Boolean) -> Unit,
+    ) {
         expiry?.cancel(false)
         expiry = null
-        clear(unlessKey = key.takeIf { retain() })
+        clear(unlessKey = key.takeIf { resident?.backend == backend && retain() })
         val warm = resident != null
-        val current = resident ?: open(key).also { resident = it }
+        val current = resident ?: open(key, backend).also { resident = it }
         var retained = false
         try {
             request(current.engine, warm)

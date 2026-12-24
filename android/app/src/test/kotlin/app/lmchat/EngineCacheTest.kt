@@ -31,7 +31,7 @@ class EngineCacheTest {
         }
     }
 
-    private fun cache(timeout: Long) = EngineCache(worker, store, timeout) {
+    private fun cache(timeout: Long) = EngineCache(worker, store, timeout) { _, _ ->
         if (failLoad) error("init failed")
         check(loads == closes)
         loads++
@@ -96,6 +96,17 @@ class EngineCacheTest {
         onWorker {
             cache.run(key, { true }) { _, warm -> assertFalse(warm) }
             assertEquals(2, loads)
+        }
+    }
+
+    @Test fun sameModelDifferentBackendRequiresColdStart() {
+        onWorker {
+            cache.run(key, { true }, Accelerator.CPU) { _, warm -> assertFalse(warm) }
+            cache.run(key, { true }, Accelerator.GPU) { _, warm -> assertFalse(warm) }
+            cache.run(key, { true }, Accelerator.GPU) { _, warm -> assertTrue(warm) }
+            cache.run(key, { true }, Accelerator.CPU) { _, warm -> assertFalse(warm) }
+            assertEquals(3, loads)
+            assertEquals(2, closes)
         }
     }
 
