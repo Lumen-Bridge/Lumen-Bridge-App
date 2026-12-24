@@ -12,6 +12,8 @@ abstract class ChatMode {
   String get id;
   String get title => id;
   String? get fieldLabel => null;
+  String get fieldKey => 'value';
+  int get fieldLimit => 120;
   String examples(Map<String, Object?> settings) => '';
   int get apiVersion;
   String get version;

@@ -54,6 +54,7 @@ class GenerationRequest {
     this.jobId,
     this.since = 0,
   }) : requestId = newId(),
+       allowTools = chat.mode == null,
        chatId = chat.id,
        model = chat.model,
        temperature = chat.temperature,
@@ -66,6 +67,7 @@ class GenerationRequest {
        history = List.unmodifiable(history.map(_freezeMap));
 
   final String requestId, chatId, model;
+  final bool allowTools;
   final SourceRef source;
   final GenerationOperation operation;
   final LiteRtMode liteRtMode;

@@ -256,6 +256,50 @@ void main() {
     },
   );
 
+  test('mode fallback and cancellation keep one partial answer and lock settings', () async {
+    final chat = state.newChat(local: model);
+    final mode = state.modes.bind(
+      'builtin.interviewer',
+      settings: {'topic': 'Dart'},
+    )!;
+    state.applyMode(chat, mode);
+    state.setLiteRtMode(LiteRtMode.gpu);
+    final ready = Completer<void>();
+    final done = Completer<void>();
+    var starts = 0;
+    messenger.setMockMethodCallHandler(LiteRtLm.channel, (call) async {
+      if (call.method == 'cancel') {
+        done.complete();
+      } else {
+        starts++;
+        final id = call.arguments['id'] as String;
+        await messenger.handlePlatformMessage(
+          LiteRtLm.channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('fallback', {'id': id}),
+          ),
+          (_) {},
+        );
+        await emit(id, 'part');
+        ready.complete();
+        await done.future;
+      }
+      return null;
+    });
+    final sending = state.send('start');
+    await ready.future.timeout(const Duration(seconds: 5));
+    // The method channel acknowledges delivery before the stream listener runs.
+    await Future<void>.delayed(Duration.zero);
+    expect(chat.messages.last.content, 'part');
+    expect(state.applyMode(chat, null, selection: {}), isNull);
+    state.stop();
+    await sending;
+    expect(starts, 1);
+    expect(chat.messages, hasLength(2));
+    expect(chat.messages.last.content, 'part');
+    expect(chat.mode, same(mode));
+  });
+
   test('cancel keeps partial response and releases the local slot', () async {
     final chat = state.newChat(local: model);
     final ready = Completer<void>();

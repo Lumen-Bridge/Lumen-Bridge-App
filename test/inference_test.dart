@@ -6,6 +6,7 @@ import 'package:lm_chat/generation_controller.dart';
 import 'package:lm_chat/inference/context_builder.dart';
 import 'package:lm_chat/inference/contracts.dart';
 import 'package:lm_chat/models.dart';
+import 'package:lm_chat/modes/chat_mode.dart';
 
 class _Provider implements InferenceProvider {
   final input = StreamController<ChatChunk>();
@@ -173,6 +174,32 @@ void main() {
     await result;
     controller.finish(chat.id);
     expect(providers.single.closes, 1);
+  });
+
+  test('mode bridge resume sends no instructions or tool request', () async {
+    chat.mode = ModeBinding(
+      id: 'example',
+      version: '1',
+      schemaVersion: 1,
+      settings: {'topic': 'private'},
+    );
+    answer.jobId = 'job';
+    final stream = controller.attachBridgeJob(
+      server: server,
+      chat: chat,
+      message: answer,
+      since: 8,
+      onSeq: (_) {},
+    );
+    final result = stream.toList();
+    final provider = providers.single;
+    expect(provider.request!.operation, GenerationOperation.resume);
+    expect(provider.request!.history, isEmpty);
+    expect(provider.request!.allowTools, isFalse);
+    expect(provider.request!.since, 8);
+    await provider.input.close();
+    await result;
+    expect(chat.messages, hasLength(2));
   });
 
   test('resume preserves job and cursor, ignores progress after end', () async {

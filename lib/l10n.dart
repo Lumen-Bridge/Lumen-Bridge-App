@@ -573,6 +573,34 @@ class L10n {
     'Режим недоступен. Чат можно читать и экспортировать.':
         'Mode unavailable. You can read and export this chat.',
     'Конфликт режима · {title}': 'Mode conflict · {title}',
+    'Режим чата': 'Chat mode',
+    'Режимы': 'Modes',
+    'Обычный чат': 'Standard chat',
+    'Неизвестный режим': 'Unknown mode',
+    'Копия · {title}': 'Copy · {title}',
+    'Дождитесь завершения ответа': 'Wait for the reply to finish',
+    'Чат изменился. Откройте настройки заново.':
+        'Chat changed. Reopen settings.',
+    'Сервер не выбран': 'No server selected',
+    'Генерация на устройстве': 'On-device generation',
+    'При отправке сервер получит инструкции и историю чата.':
+        'Sending will share the instructions and chat history with the server.',
+    'Настройки режима входят в синхронизацию чата.':
+        'Mode settings are included in chat sync.',
+    'Инструкции для модели': 'Model instructions',
+    'Оценка: {count} токенов': 'Estimated tokens: {count}',
+    'Исходный чат сохранится. Синхронизация копии будет выключена.':
+        'The original chat will be kept. Sync will be off for the copy.',
+    'Перенести сообщения': 'Copy messages',
+    'Выбрано сообщений: {count}': 'Selected messages: {count}',
+    'Вложение': 'Attachment',
+    'Создать обычную копию': 'Create standard copy',
+    'Создать копию': 'Create copy',
+    'Плагины чата на этом устройстве': 'Chat plugins on this device',
+    'Режимы чата': 'Chat modes',
+    'Отключение сохраняет историю и настройки.':
+        'Disabling keeps history and settings.',
+    'Встроенные режимы': 'Built-in modes',
     'Интервьюер': 'Interviewer',
     'Тема интервью': 'Interview topic',
     'Источник не поддерживает формат чата':

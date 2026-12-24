@@ -8,6 +8,8 @@ final class Interviewer extends ChatMode {
   @override
   String get title => 'Интервьюер';
   @override
+  String get fieldKey => 'topic';
+  @override
   String get fieldLabel => 'Тема интервью';
   @override
   int get apiVersion => 1;
@@ -17,11 +19,11 @@ final class Interviewer extends ChatMode {
   int get schemaVersion => 1;
   @override
   String instructions(Map<String, Object?> settings) {
-    final topic = settings['topic'];
+    final topic = settings[fieldKey];
     if (settings.length != 1 ||
         topic is! String ||
         topic.trim().isEmpty ||
-        topic.length > 120) {
+        topic.length > fieldLimit) {
       throw const FormatException('Invalid topic');
     }
     return 'Проведи интервью по теме «${topic.trim()}». Задавай по одному вопросу, жди ответа и учитывай предыдущие ответы. Отвечай на языке пользователя.';

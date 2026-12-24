@@ -68,7 +68,10 @@ class RemoteProvider implements InferenceProvider {
 
     // Tools are only executed by the native endpoint; bridge jobs and
     // structured output stay on the OpenAI-compatible one.
-    final useMcp = capabilities.tools && !request.responseFormat.isStructured;
+    final useMcp =
+        request.allowTools &&
+        capabilities.tools &&
+        !request.responseFormat.isStructured;
     if (useMcp) {
       yield* client.streamChatWithMcp(
         server: server,

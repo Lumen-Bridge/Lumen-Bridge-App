@@ -382,6 +382,12 @@ extension AppStateGeneration on AppState {
     }
     final transportProbe = server == null ? null : prepareTransport(server);
     if (transportProbe != null) await transportProbe;
+    if (prepared != null && !modeApproved(chat)) {
+      placeholder.streaming = false;
+      placeholder.error = L10n.t('Проверьте настройки режима');
+      notifyListeners();
+      return false;
+    }
     final security = server?.generationSecurityError;
     if (security != null) {
       placeholder.streaming = false;

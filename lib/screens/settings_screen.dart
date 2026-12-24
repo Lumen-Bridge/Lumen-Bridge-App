@@ -8,6 +8,7 @@ import '../app_version.dart';
 import '../format_utils.dart';
 import '../l10n_text.dart';
 import '../models.dart';
+import '../modes/mode_registry.dart';
 import '../server_share.dart';
 import '../theme.dart';
 import '../widgets/colibri_panel.dart';
@@ -42,6 +43,7 @@ enum _Section {
     Icons.sync_rounded,
     'Синхронизация чатов и профиль настроек',
   ),
+  modes('Режимы', Icons.forum_outlined, 'Плагины чата на этом устройстве'),
   updates(
     'Обновления',
     Icons.system_update_alt_rounded,
@@ -420,6 +422,42 @@ class _SettingsBody extends StatelessWidget {
                   ],
                 ),
               ),
+            ],
+            _Section.modes => <Widget>[
+              Card(
+                child: SwitchListTile.adaptive(
+                  title: const Text('Режимы чата'),
+                  subtitle: const Text(
+                    'Отключение сохраняет историю и настройки.',
+                  ),
+                  value: state.data.chatModesEnabled,
+                  onChanged:
+                      state.data.chats.any(
+                        (c) => c.mode != null && state.isGenerating(c),
+                      )
+                      ? null
+                      : (v) => state.setModesEnabled(v),
+                ),
+              ),
+              const _SectionHeader(title: 'Встроенные режимы'),
+              for (final mode in state.modes.modes)
+                if (mode != ModeRegistry.plain)
+                  Card(
+                    child: SwitchListTile.adaptive(
+                      title: Text(mode.title),
+                      subtitle: Text('v${mode.version}'),
+                      value: state.modeEnabled(mode.id),
+                      onChanged:
+                          !state.data.chatModesEnabled ||
+                              state.data.chats.any(
+                                (c) =>
+                                    c.mode?.id == mode.id &&
+                                    state.isGenerating(c),
+                              )
+                          ? null
+                          : (v) => state.setModesEnabled(v, id: mode.id),
+                    ),
+                  ),
             ],
             _Section.prompts => <Widget>[
               const _SectionHeader(title: 'Промпты'),

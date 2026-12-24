@@ -929,7 +929,9 @@ class ChatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final preview = _chatPreview(chat);
+    final preview = chat.mode == null
+        ? _chatPreview(chat)
+        : '${context.read<AppState>().modeTitle(chat)} · ${_chatPreview(chat)}';
     final highlighted = selectionMode ? checked : selected;
 
     return Padding(
@@ -978,7 +980,9 @@ class ChatTile extends StatelessWidget {
                                   : scheme.onSurfaceVariant,
                             )
                           : Icon(
-                              chat.archived
+                              chat.mode != null
+                                  ? Icons.forum_outlined
+                                  : chat.archived
                                   ? Icons.inventory_2_outlined
                                   : Icons.chat_bubble_outline_rounded,
                               size: 17,

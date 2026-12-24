@@ -26,6 +26,7 @@ import 'l10n.dart';
 import 'litert_lm.dart';
 import 'model_catalog.dart';
 import 'models.dart';
+import 'modes/chat_mode.dart';
 import 'modes/interviewer.dart';
 import 'modes/mode_composer.dart';
 import 'modes/mode_registry.dart';

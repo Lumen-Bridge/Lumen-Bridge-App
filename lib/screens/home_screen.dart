@@ -24,6 +24,7 @@ import '../widgets/import_preview_sheet.dart';
 import '../widgets/import_sheet.dart';
 import '../widgets/local_models.dart';
 import '../widgets/message_bubble.dart';
+import '../widgets/mode_panel.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/model_settings_sheet.dart';
 import '../widgets/params_sheet.dart';
@@ -486,6 +487,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (text.trim().isEmpty && attachments.isEmpty) return;
     final state = context.read<AppState>();
     final chat = state.activeChat;
+    if (chat != null && !state.modeApproved(chat)) {
+      await showModePanel(context, chat);
+      return;
+    }
     if (chat != null && state.rejectUnavailableGeneration(chat)) return;
     final estimatedTokens = estimateTokens(text) + attachments.length * 256;
     if (chat != null &&
@@ -1068,6 +1073,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
     );
 
+    final (showModes, modeTitle, approved) = context
+        .select<AppState, (bool, String, bool)>((s) {
+          final current = s.activeChat;
+          return (
+            s.data.chatModesEnabled || current?.mode != null,
+            current?.mode == null ? '' : s.modeTitle(current!),
+            current == null || s.modeApproved(current),
+          );
+        });
+
     final appBar = _selectionMode && chat != null
         ? _selectionAppBar(state, chat, _selectedMessages(chat))
         : AppBar(
@@ -1128,7 +1143,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   : chatServer != null,
                               offline: view.offline,
                               checking: view.checking,
-                              title: chat.title,
+                              title: modeTitle.isEmpty
+                                  ? chat.title
+                                  : '$modeTitle · ${chat.title}',
                             ),
                           ),
                         ),
@@ -1136,6 +1153,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                   ),
             actions: [
+              if (chat != null && showModes)
+                IconButton(
+                  key: const ValueKey('chat-mode'),
+                  tooltip: modeTitle.isEmpty ? L10n.t('Режим чата') : modeTitle,
+                  isSelected: chat.mode != null,
+                  selectedIcon: Icon(
+                    approved
+                        ? Icons.forum_rounded
+                        : Icons.warning_amber_rounded,
+                    color: approved ? scheme.primary : scheme.error,
+                  ),
+                  icon: const Icon(Icons.forum_outlined, size: 21),
+                  onPressed: () => showModePanel(context, chat),
+                ),
               if (small && chat != null)
                 PopupMenuButton<VoidCallback>(
                   icon: const Icon(Icons.more_horiz_rounded),

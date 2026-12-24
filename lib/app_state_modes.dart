@@ -1,6 +1,91 @@
 part of 'app_state.dart';
 
 extension AppStateModes on AppState {
+  String modeTitle(ChatSession chat) => chat.mode == null
+      ? L10n.t('Обычный чат')
+      : L10n.t(modes.resolve(chat.mode)?.title ?? 'Неизвестный режим');
+
+  void setModesEnabled(bool enabled, {String? id}) {
+    if (data.chats.any(
+      (chat) =>
+          chat.mode != null &&
+          (id == null || chat.mode!.id == id) &&
+          (isGenerating(chat) || chat.messages.any((m) => m.streaming)),
+    )) {
+      return;
+    }
+    if (id == null) {
+      data.chatModesEnabled = enabled;
+    } else {
+      final disabled = {...data.disabledModes};
+      if (enabled) {
+        disabled.remove(id);
+      } else {
+        disabled.add(id);
+      }
+      data.disabledModes = disabled;
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  bool requiresModeCopy(ChatSession chat, ModeBinding? next) =>
+      chat.mode?.id != next?.id &&
+      (chat.messages.isNotEmpty || chat.mode != null);
+
+  /// Passing a selection (including an empty selection) confirms a copy.
+  ChatSession? applyMode(
+    ChatSession source,
+    ModeBinding? next, {
+    Set<String>? selection,
+  }) {
+    if (!data.chats.contains(source) ||
+        source != activeChat ||
+        modeBusy(source)) {
+      return null;
+    }
+    if (next != null) {
+      final implementation = modes.resolve(next);
+      if (implementation == null || !modeEnabled(next.id)) return null;
+      try {
+        implementation.instructions(next.settings);
+      } catch (_) {
+        return null;
+      }
+    }
+    var target = source;
+    if (requiresModeCopy(source, next)) {
+      if (selection == null) return null;
+      final json = source.toJson()
+        ..remove('mode')
+        ..remove('modeAncestors')
+        ..remove('branchFromMessageId')
+        ..remove('branchFromVersion')
+        ..['id'] = newId()
+        ..['parentChatId'] = source.id
+        ..['createdAt'] = DateTime.now().toIso8601String()
+        ..['title'] = L10n.tf('Копия · {title}', {'title': source.title})
+        ..['syncEnabled'] = false
+        ..['archived'] = false
+        ..['pinned'] = false;
+      json['messages'] = (json['messages'] as List)
+          .where((m) => selection.contains(m['id']))
+          .toList();
+      target = ChatSession.fromJson(json);
+      _placeAtGroupTop(target);
+      data.chats.add(target);
+      activeChat = target;
+    }
+    if (next != null) {
+      target.updateMode(next);
+      _approvedModes[target.id] = _approvalKey(target);
+    }
+    target.updatedAt = DateTime.now();
+    _scheduleSave();
+    notifyListeners();
+    return target;
+  }
+
   bool modeEnabled(String id) =>
       data.chatModesEnabled && !data.disabledModes.contains(id);
 
@@ -17,6 +102,7 @@ extension AppStateModes on AppState {
       chat.serverId,
       chat.model,
       jsonEncode([
+        server?.id,
         server?.baseUrl,
         server?.normalizedRelay,
         server?.normalizedBridge,
