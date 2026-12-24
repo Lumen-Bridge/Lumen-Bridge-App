@@ -23,6 +23,8 @@ void main() {
       final key = 'a' * 64;
       final gate = Completer<String>();
       String? id;
+      var cache = false;
+      String? selected;
       addTearDown(() {
         messenger.setMockMethodCallHandler(picker.methodChannel, null);
         messenger.setMockMethodCallHandler(ModelStore.channel, null);
@@ -41,6 +43,15 @@ void main() {
         ];
       });
       messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        if (call.method == 'cacheEnabled') return cache;
+        if (call.method == 'setCacheEnabled') {
+          cache = call.arguments as bool;
+          return null;
+        }
+        if (call.method == 'select') {
+          selected = call.arguments as String;
+          return null;
+        }
         if (call.method == 'list') {
           return [
             if (gate.isCompleted) {'name': 'Test', 'key': key, 'bytes': 4000},
@@ -68,6 +79,13 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      final toggle = find.byType(SwitchListTile);
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(cache, isTrue);
+      await tester.ensureVisible(find.text('Импортировать .litertlm'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Импортировать .litertlm'));
       await tester.pump();
       expect(id, isNotNull);
@@ -90,6 +108,10 @@ void main() {
       gate.complete(key);
       await tester.pumpAndSettle();
       expect(find.text('Test'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(cache, isFalse);
       ModelStore.activeKey.value = key;
       await tester.pump();
       expect(
@@ -110,6 +132,13 @@ void main() {
             .onPressed,
         isNotNull,
       );
+      await tester.ensureVisible(find.text('Test'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test'));
+      await tester.pumpAndSettle();
+      expect(selected, key);
+      expect(state.activeChat?.source.id, key);
+      await tester.pump(const Duration(seconds: 1));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

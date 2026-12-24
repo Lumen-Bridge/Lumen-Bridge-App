@@ -17,6 +17,27 @@ import java.security.MessageDigest
 class MainActivity : FlutterActivity() {
     private var liteRt: LiteRtChannel? = null
 
+    override fun onStart() {
+        super.onStart()
+        liteRt?.setHidden(false)
+    }
+
+    override fun onStop() {
+        liteRt?.setHidden(true)
+        super.onStop()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        liteRt?.trimMemory()
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        liteRt?.trimMemory()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         liteRt?.dispose()
         liteRt = null

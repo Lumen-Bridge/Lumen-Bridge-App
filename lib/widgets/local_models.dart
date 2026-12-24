@@ -47,6 +47,7 @@ class _Models extends StatefulWidget {
 class _ModelsState extends State<_Models> {
   List<LocalModel> models = [];
   bool busy = false;
+  bool? cacheEnabled;
   String? error;
   int? total;
   int? copied;
@@ -95,6 +96,7 @@ class _ModelsState extends State<_Models> {
       }
       if (remove != null) await ModelStore.remove(remove.key);
       models = await ModelStore.installed();
+      cacheEnabled = await ModelStore.cacheEnabled();
     } on PlatformException catch (e) {
       error = switch (e.code) {
         'space' => 'Недостаточно места для импорта модели',
@@ -107,6 +109,28 @@ class _ModelsState extends State<_Models> {
       };
     } catch (_) {
       error = 'Проверьте доступ к файлу и свободное место';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _configure({bool? cache, LocalModel? selected}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+      copied = null;
+    });
+    try {
+      if (cache != null) {
+        await ModelStore.setCacheEnabled(cache);
+        cacheEnabled = cache;
+      } else if (selected != null) {
+        await ModelStore.select(selected.key);
+        if (mounted) Navigator.pop(context, selected);
+      }
+    } catch (_) {
+      error = 'Не удалось изменить настройки LiteRT-LM';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -157,6 +181,16 @@ class _ModelsState extends State<_Models> {
             const Text(
               'Выберите модель или импортируйте доверенный файл .litertlm. Файл останется на устройстве. Синхронизация чатов работает по вашим настройкам.',
             ),
+            if (cacheEnabled != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Быстрый повторный запуск'),
+                subtitle: const Text(
+                  'Экспериментально. Хранить одну модель в памяти до 2 минут после ответа. При нехватке памяти Android выгрузит её раньше.',
+                ),
+                value: cacheEnabled!,
+                onChanged: busy ? null : (value) => _configure(cache: value),
+              ),
             const SizedBox(height: 16),
             if (busy) ...[
               LinearProgressIndicator(value: fraction),
@@ -184,7 +218,7 @@ class _ModelsState extends State<_Models> {
                           ? 'Локальная модель занята'
                           : '${formatSize(model.bytes)} · ${model.key.substring(0, 12)}',
                     ),
-                    onTap: busy ? null : () => Navigator.pop(context, model),
+                    onTap: busy ? null : () => _configure(selected: model),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline),
                       tooltip: L10n.t('Удалить'),

@@ -543,6 +543,10 @@ class L10n {
     'Открыть новый чат?': 'Open a new chat?',
     'Новый чат будет использовать сервер {name}. История локального чата останется отдельно.': 'The new chat will use {name}. Local chat history will remain separate.',
     'Остаться в чате': 'Stay in this chat',
+    'Быстрый повторный запуск': 'Faster repeat starts',
+    'Экспериментально. Хранить одну модель в памяти до 2 минут после ответа. При нехватке памяти Android выгрузит её раньше.': 'Experimental. Keep one model in memory for up to 2 minutes after a reply. It will be released sooner if Android reports low memory.',
+    'Не удалось изменить настройки LiteRT-LM':
+        'Could not change LiteRT-LM settings',
     'Локальная модель занята': 'Local model is busy',
     'Импортируйте модель на это устройство': 'Import the model on this device',
     'LiteRT-LM поддерживает только текст': 'LiteRT-LM supports text only',

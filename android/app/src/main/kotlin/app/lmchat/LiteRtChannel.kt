@@ -34,8 +34,23 @@ class LiteRtChannel(private val context: Context, messenger: BinaryMessenger) {
             }
         }
         models.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "cacheEnabled" -> return@setMethodCallHandler result.success(engine.enabled)
+                "setCacheEnabled" -> {
+                    engine.setCaching(call.arguments == true)
+                    return@setMethodCallHandler result.success(null)
+                }
+                "select" -> {
+                    engine.evict(unlessKey = call.arguments as String)
+                    return@setMethodCallHandler result.success(null)
+                }
+            }
+            val release = if (call.method == "remove" || call.method == "import") {
+                engine.beforeMutation()
+            } else null
             io.execute {
                 try {
+                    release?.get()
                     val value: Any? = when (call.method) {
                         "list" -> store.installed()
                         "import" -> importFile(call)
@@ -77,6 +92,9 @@ class LiteRtChannel(private val context: Context, messenger: BinaryMessenger) {
             }
         }
     }
+
+    fun trimMemory() = engine.evict()
+    fun setHidden(hidden: Boolean) = engine.setHidden(hidden)
 
     fun dispose() {
         detached = true

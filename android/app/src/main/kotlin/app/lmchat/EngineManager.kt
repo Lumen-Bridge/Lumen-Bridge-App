@@ -1,15 +1,19 @@
 package app.lmchat
 
+import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
+import android.util.Log
 import com.google.ai.edge.litertlm.*
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
 
 /** The model stays leased through native session and engine cleanup. */
 internal class EngineManager(
@@ -18,7 +22,50 @@ internal class EngineManager(
     private val emit: (String, String) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = ScheduledThreadPoolExecutor(1).apply {
+        removeOnCancelPolicy = true
+        setExecuteExistingDelayedTasksAfterShutdownPolicy(false)
+    }
+    private val cache = EngineCache(worker, store) { file ->
+        Engine(EngineConfig(
+            modelPath = file.absolutePath, backend = Backend.CPU(),
+            cacheDir = context.cacheDir.absolutePath,
+        )).apply { initialize() }
+    }
+    private val settings = context.getSharedPreferences("litert", Context.MODE_PRIVATE)
+    private val memory = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    @Volatile private var background = false
+    @Volatile var enabled = settings.getBoolean("keepWarm", false)
+        private set
+
+    fun setCaching(value: Boolean) {
+        enabled = value
+        settings.edit().putBoolean("keepWarm", value).apply()
+        if (!value) evict()
+    }
+
+    fun setHidden(hidden: Boolean) {
+        background = hidden
+        if (hidden) evict()
+    }
+
+    fun evict(unlessKey: String? = null) {
+        if (!detached) worker.execute { cache.clear(unlessKey) }
+    }
+
+    // Called on the main thread. Only the storage worker waits for completion.
+    fun beforeMutation() = if (active == null) worker.submit { cache.clear() } else null
+
+    private fun canRetain(): Boolean {
+        if (!enabled || background || memory.isLowRamDevice) return false
+        return try {
+            !ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }.lowMemory
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
     private var active: Request? = null
     private var detached = false
 
@@ -29,7 +76,13 @@ internal class EngineManager(
     fun dispose() {
         detached = true
         active?.cancel()
-        worker.shutdown()
+        worker.execute {
+            try {
+                cache.clear()
+            } finally {
+                worker.shutdown()
+            }
+        }
     }
 
     fun start(call: MethodCall, result: MethodChannel.Result) {
@@ -40,12 +93,10 @@ internal class EngineManager(
         active = request
         worker.execute {
             val error = try {
-                val file = store.acquire(key)
-                try {
-                    store.checkHeader(file)
-                    request.run(file)
-                } finally {
-                    store.release(file)
+                if (!request.cancelled) {
+                    cache.run(key, { !request.cancelled && canRetain() }) { engine, warm ->
+                        request.run(engine, warm)
+                    }
                 }
                 null
             } catch (e: ModelFailure) {
@@ -81,7 +132,12 @@ internal class EngineManager(
             }
         }
 
-        fun run(file: File) {
+        private val started = SystemClock.elapsedRealtime()
+        private var firstMs = -1L
+
+        fun run(engine: Engine, warm: Boolean) {
+            val readyMs = SystemClock.elapsedRealtime() - started
+            if (cancelled) return
             val turns = call.argument<List<Map<String, String>>>("history")!!
             val last = turns.last()
             require(last["role"] == "user")
@@ -101,16 +157,19 @@ internal class EngineManager(
                 maxOutputToken = call.argument<Int>("maxTokens")!!.takeIf { it > 0 },
             )
             if (cancelled) return
-            val engine = Engine(EngineConfig(
-                modelPath = file.absolutePath, backend = Backend.CPU(),
-                cacheDir = context.cacheDir.absolutePath,
-            ))
-            engine.initialize()
-            engine.use {
-                if (cancelled) return
-                engine.createConversation(config).use { session ->
-                    stream(session, last.getValue("content"))
-                }
+            // Only weights are reused. Conversation state never crosses requests.
+            engine.createConversation(config).use { session ->
+                stream(session, last.getValue("content"))
+            }
+            if (debug && !cancelled) {
+                val elapsed = SystemClock.elapsedRealtime() - started
+                val usage = runCatching {
+                    File("/proc/self/status").useLines { lines ->
+                        lines.filter { it.startsWith("VmRSS:") || it.startsWith("VmHWM:") }
+                            .joinToString(" ")
+                    }
+                }.getOrDefault("")
+                Log.d("LiteRtMetrics", "warm=$warm readyMs=$readyMs firstMs=$firstMs totalMs=$elapsed $usage")
             }
         }
 
@@ -120,7 +179,9 @@ internal class EngineManager(
             val callback = object : MessageCallback {
                 override fun onMessage(message: Message) {
                     val text = message.toString()
-                    if (text.isNotEmpty()) main.post {
+                    if (text.isEmpty()) return
+                    if (firstMs < 0) firstMs = SystemClock.elapsedRealtime() - started
+                    main.post {
                         if (!detached && !cancelled && active === this@Request) {
                             emit(id, text)
                         }

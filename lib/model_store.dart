@@ -19,6 +19,15 @@ abstract final class ModelStore {
   static final activeKey = ValueNotifier<String?>(null);
   static String? _importId;
 
+  static Future<bool> cacheEnabled() async =>
+      await channel.invokeMethod<bool>('cacheEnabled') ?? false;
+
+  static Future<void> setCacheEnabled(bool enabled) =>
+      channel.invokeMethod<void>('setCacheEnabled', enabled);
+
+  static Future<void> select(String key) =>
+      channel.invokeMethod<void>('select', key);
+
   static Future<List<LocalModel>> installed() async {
     final entries = await channel.invokeListMethod<Object?>('list');
     return [
