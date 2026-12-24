@@ -1,9 +1,30 @@
 part of 'app_state.dart';
 
 extension AppStateModes on AppState {
-  String modeTitle(ChatSession chat) => chat.mode == null
-      ? L10n.t('Обычный чат')
-      : L10n.t(modes.resolve(chat.mode)?.title ?? 'Неизвестный режим');
+  String saveRpCard(RpCard card, {String? id}) {
+    if (RpCard.parse(card.toJson()) == null) {
+      throw ArgumentError('Invalid character');
+    }
+    final key = id ?? newId();
+    data.rpCards[key] = card;
+    _scheduleSave();
+    notifyListeners();
+    return key;
+  }
+
+  void deleteRpCard(String id) {
+    data.rpCards.remove(id);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  String modeTitle(ChatSession chat) {
+    final game = Roleplay.read(chat.mode);
+    if (game != null) return 'RP · ${game.card.name}';
+    return chat.mode == null
+        ? L10n.t('Обычный чат')
+        : L10n.t(modes.resolve(chat.mode)?.title ?? 'Неизвестный режим');
+  }
 
   void setModesEnabled(bool enabled, {String? id}) {
     if (data.chats.any(
@@ -30,7 +51,11 @@ extension AppStateModes on AppState {
   }
 
   bool requiresModeCopy(ChatSession chat, ModeBinding? next) =>
-      chat.mode?.id != next?.id &&
+      (chat.mode?.id != next?.id ||
+          (next?.id == Roleplay.key &&
+              chat.mode?.id == Roleplay.key &&
+              jsonEncode(chat.mode?.settings['card']) !=
+                  jsonEncode(next?.settings['card']))) &&
       (chat.messages.isNotEmpty || chat.mode != null);
 
   /// Passing a selection (including an empty selection) confirms a copy.

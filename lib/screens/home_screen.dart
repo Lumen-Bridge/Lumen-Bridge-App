@@ -11,6 +11,8 @@ import '../app_state.dart';
 import '../chat_scroll_memory.dart';
 import '../l10n_text.dart';
 import '../models.dart';
+import '../modes/rp/roleplay.dart';
+import '../modes/rp/scene_panel.dart';
 import '../theme.dart';
 import '../voice_input.dart';
 import '../widgets/bridge_mark.dart';
@@ -1029,6 +1031,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             bool checking,
             bool sidebarCollapsed,
             double sidebarWidth,
+            String? binding,
             bool responseFormatText,
             bool canAttach,
           })
@@ -1044,11 +1047,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             checking: chat?.isLiteRt != true && state.checkingConnection,
             sidebarCollapsed: state.data.sidebarCollapsed,
             sidebarWidth: state.data.sidebarWidth,
+            binding: chat?.mode?.fingerprint,
             responseFormatText: chat?.responseFormat.isText ?? true,
             canAttach: chat == null ? true : state.capabilitiesFor(chat).images,
           );
         });
     final chat = view.chat;
+    final game = Roleplay.read(chat?.mode);
     final contextInfo = chat == null ? null : state.contextUsage(chat);
     final scheme = Theme.of(context).colorScheme;
 
@@ -1131,19 +1136,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       Tooltip(
-                        message: '${L10n.t('Переименовать')} · ${chat.title}',
+                        message: game != null
+                            ? L10n.t('Настроить сцену')
+                            : '${L10n.t('Переименовать')} · ${chat.title}',
                         child: InkWell(
-                          onTap: () => _rename(chat),
+                          onTap: game != null
+                              ? () => showModePanel(context, chat)
+                              : () => _rename(chat),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: ConnectionStatus(
-                              source: source,
+                              source: game == null
+                                  ? source
+                                  : '$modeTitle · $source',
                               available: chat.isLiteRt
                                   ? supportsLiteRt
                                   : chatServer != null,
                               offline: view.offline,
                               checking: view.checking,
-                              title: modeTitle.isEmpty
+                              title: game != null || modeTitle.isEmpty
                                   ? chat.title
                                   : '$modeTitle · ${chat.title}',
                             ),
@@ -1271,7 +1282,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: chat.messages.isEmpty
+                          child: chat.messages.isEmpty && game != null
+                              ? ListView(
+                                  padding: const EdgeInsets.all(14),
+                                  children: [
+                                    RpOpening(
+                                      card: game.card,
+                                      edit: () => showModePanel(context, chat),
+                                    ),
+                                  ],
+                                )
+                              : chat.messages.isEmpty
                               ? _EmptyChat(
                                   onConnect: _connectSource,
                                   onChooseModel: _chooseModel,
@@ -1313,7 +1334,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         chatId: chat.id,
                                         memory: _scrollMemory,
                                         revision: revision,
-                                        itemCount: chat.messages.length,
+                                        itemCount:
+                                            chat.messages.length +
+                                            (game != null ? 1 : 0),
                                         controller: _viewport,
                                         padding: compact
                                             ? const EdgeInsets.fromLTRB(
@@ -1328,7 +1351,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                 14,
                                                 14,
                                               ),
-                                        itemBuilder: (context, index) {
+                                        itemBuilder: (context, row) {
+                                          if (game != null && row == 0) {
+                                            return RpOpening(
+                                              card: game.card,
+                                              edit: () =>
+                                                  showModePanel(context, chat),
+                                            );
+                                          }
+                                          final index = game == null
+                                              ? row
+                                              : row - 1;
                                           final message = chat.messages[index];
                                           final isLast =
                                               index == lastMessageIndex;
@@ -1348,6 +1381,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           return RepaintBoundary(
                                             key: ValueKey(message.id),
                                             child: MessageBubble(
+                                              character: game?.card.name,
                                               message: message,
                                               selectionMode: _selectionMode,
                                               selected: _selectedMessageIds

@@ -18,6 +18,7 @@ abstract final class ModeComposer {
     required ChatMessage target,
     ChatMessage? pending,
     bool continuation = false,
+    bool preview = false,
     int? limit,
   }) {
     final settings = chat.mode!.settings;
@@ -39,7 +40,9 @@ abstract final class ModeComposer {
             )
           : ContextBuilder.history(chat, target, pending: pending);
       rows.removeWhere((row) => row['role'] == 'system');
-      final lastUser = rows.lastIndexWhere((row) => row['role'] == 'user');
+      final lastUser = preview
+          ? rows.length
+          : rows.lastIndexWhere((row) => row['role'] == 'user');
       if (lastUser < 0) throw const FormatException('Missing user turn');
       // In an instruction continuation the final user turn is synthetic.
       final protect = asInstruction && lastUser > 0 ? lastUser - 1 : lastUser;

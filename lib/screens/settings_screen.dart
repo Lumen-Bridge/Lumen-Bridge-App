@@ -9,6 +9,7 @@ import '../format_utils.dart';
 import '../l10n_text.dart';
 import '../models.dart';
 import '../modes/mode_registry.dart';
+import '../modes/rp/library.dart';
 import '../server_share.dart';
 import '../theme.dart';
 import '../widgets/colibri_panel.dart';
@@ -437,6 +438,20 @@ class _SettingsBody extends StatelessWidget {
                       )
                       ? null
                       : (v) => state.setModesEnabled(v),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.theater_comedy_outlined),
+                  title: const Text('Персонажи'),
+                  subtitle: const Text('Карточки для ролевых игр'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showRpLibrary(
+                    context,
+                    cards: state.data.rpCards,
+                    save: state.saveRpCard,
+                    delete: state.deleteRpCard,
+                  ),
                 ),
               ),
               const _SectionHeader(title: 'Встроенные режимы'),

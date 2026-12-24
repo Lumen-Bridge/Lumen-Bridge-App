@@ -30,6 +30,7 @@ import 'modes/chat_mode.dart';
 import 'modes/interviewer.dart';
 import 'modes/mode_composer.dart';
 import 'modes/mode_registry.dart';
+import 'modes/rp/roleplay.dart';
 import 'plugin_client.dart';
 import 'profile.dart';
 import 'relay_auth.dart';
@@ -209,7 +210,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     LmClient? client,
     SecretStore? secretStore,
     LmClient Function()? generationClientFactory,
-  }) : modes = modes ?? ModeRegistry([const Interviewer()]),
+  }) : modes = modes ?? ModeRegistry([const Interviewer(), const Roleplay()]),
        _client = client ?? LmClient(),
        _store = HistoryStore(secretStore: secretStore),
        _generation = GenerationController(

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'modes/chat_mode.dart';
+import 'modes/rp/roleplay.dart';
 
 final Random _idRandom = Random.secure();
 String newId() =>
@@ -2619,11 +2620,13 @@ class AppData {
     this.uiDensity = UiDensity.normal,
     this.sidebarWidth = 320,
     this.sidebarCollapsed = false,
+    Map<String, RpCard>? rpCards,
     List<PromptTemplate>? promptTemplates,
     List<RelayAccount>? relayAccounts,
     this.schemaVersion = currentSchemaVersion,
   }) : servers = servers ?? [],
        chats = chats ?? [],
+       rpCards = rpCards ?? {},
        promptTemplates = promptTemplates ?? [],
        launchPresets = launchPresets ?? [],
        relayAccounts = relayAccounts ?? [];
@@ -2656,6 +2659,7 @@ class AppData {
   bool sidebarCollapsed;
   final List<ServerConfig> servers;
   final List<ChatSession> chats;
+  final Map<String, RpCard> rpCards;
   final List<PromptTemplate> promptTemplates;
   final List<LaunchPreset> launchPresets;
   final List<RelayAccount> relayAccounts;
@@ -2713,6 +2717,8 @@ class AppData {
         .map((s) => s.toJson(includeSecrets: includeSecrets))
         .toList(),
     'chats': chats.map((c) => c.toJson()).toList(),
+    if (rpCards.isNotEmpty)
+      'rpCards': rpCards.map((id, card) => MapEntry(id, card.toJson())),
     'promptTemplates': promptTemplates.map((t) => t.toJson()).toList(),
     'activeServerId': activeServerId,
     'defaultTemperature': defaultTemperature,
@@ -2769,6 +2775,7 @@ class AppData {
             .map(ChatSession.fromJson)
             .toList() ??
         [],
+    rpCards: RpCard.library(json['rpCards']),
     promptTemplates:
         (json['promptTemplates'] as List?)
             ?.whereType<Map<String, dynamic>>()

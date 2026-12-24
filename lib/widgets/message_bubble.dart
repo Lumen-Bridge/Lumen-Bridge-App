@@ -13,6 +13,7 @@ class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
     required this.message,
+    this.character,
     this.onRetry,
     this.onDelete,
     this.onSelectVersion,
@@ -65,6 +66,9 @@ class MessageBubble extends StatelessWidget {
 
   final bool showRetry;
   final bool showContinue;
+
+  final String? character;
+  bool get roleplay => character != null;
 
   /// Multi-select mode for exporting only part of the conversation.
   final bool selectionMode;
@@ -145,10 +149,12 @@ class MessageBubble extends StatelessWidget {
                 if (message.attachments.isNotEmpty)
                   _UserAttachments(attachments: message.attachments),
                 if (message.content.trim().isNotEmpty)
-                  SelectableText(
-                    message.content,
-                    style: LumenStyle.message(context),
-                  ),
+                  roleplay
+                      ? MarkdownView(message.content, allowImages: false)
+                      : SelectableText(
+                          message.content,
+                          style: LumenStyle.message(context),
+                        ),
               ],
             ),
           ),
@@ -216,7 +222,7 @@ class MessageBubble extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _AssistantHeader(message: message),
+          _AssistantHeader(message: message, character: character),
           if (message.displayToolCalls.isNotEmpty)
             _ToolCallsPanel(
               calls: message.displayToolCalls,
@@ -230,7 +236,7 @@ class MessageBubble extends StatelessWidget {
                     '${message.displayContent} ▍',
                     style: LumenStyle.message(context),
                   )
-                : MarkdownView(message.displayContent),
+                : MarkdownView(message.displayContent, allowImages: !roleplay),
           if (message.streaming && (!hasContent || message.status != null))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -402,7 +408,8 @@ class MessageBubble extends StatelessWidget {
 }
 
 class _AssistantHeader extends StatelessWidget {
-  const _AssistantHeader({required this.message});
+  const _AssistantHeader({required this.message, this.character});
+  final String? character;
 
   final ChatMessage message;
 
@@ -418,7 +425,7 @@ class _AssistantHeader extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              model.isEmpty ? 'LM Studio' : model,
+              character ?? (model.isEmpty ? 'LM Studio' : model),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

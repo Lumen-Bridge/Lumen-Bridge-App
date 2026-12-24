@@ -8,7 +8,8 @@ import '../theme.dart';
 import 'code_highlight.dart';
 
 class MarkdownView extends StatelessWidget {
-  const MarkdownView(this.data, {super.key});
+  const MarkdownView(this.data, {super.key, this.allowImages = true});
+  final bool allowImages;
 
   final String data;
 
@@ -20,6 +21,7 @@ class MarkdownView extends StatelessWidget {
 
     return MarkdownBody(
       data: data,
+      imageBuilder: allowImages ? null : (_, _, alt) => Text(alt ?? ''),
       selectable: true,
       styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
         p: LumenStyle.message(context),

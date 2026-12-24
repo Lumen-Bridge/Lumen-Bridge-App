@@ -601,6 +601,36 @@ class L10n {
     'Отключение сохраняет историю и настройки.':
         'Disabling keeps history and settings.',
     'Встроенные режимы': 'Built-in modes',
+    'Контекст сцены': 'Scene context',
+    'До следующей реплики. При отправке история может сократиться.':
+        'Before your next message. Earlier turns may be trimmed when sending.',
+    'Ролевая игра': 'Roleplay',
+    'Персонажи': 'Characters',
+    'Карточки для ролевых игр': 'Roleplay character cards',
+    'Выбрать персонажа': 'Choose character',
+    'Сменить персонажа': 'Change character',
+    'Настроить сцену': 'Edit scene',
+    'Ваша роль': 'Your role',
+    'Текущая сцена': 'Current scene',
+    'Закреплённые факты': 'Pinned facts',
+    'По одному факту на строку. Память меняется вручную.':
+        'One fact per line. Edit memory manually.',
+    'Начните игру с первой реплики. Действия можно выделять *звёздочками*.':
+        'Send the first line to start. Wrap actions in *asterisks*.',
+    'Удалить персонажа?': 'Delete character?',
+    'Карточка исчезнет из библиотеки. Начатые игры сохранятся.':
+        'This removes the card from your library. Existing games are kept.',
+    'Библиотека хранится на этом устройстве. В чат попадёт только выбранная карточка.': 'Your library stays on this device. Only the selected card is copied to the chat.',
+    'Создайте первого персонажа': 'Create your first character',
+    'Новый персонаж': 'New character',
+    'Имя персонажа': 'Character name',
+    'Характер и биография': 'Personality and background',
+    'Манера речи': 'Speaking style',
+    'Вступление': 'Opening',
+    'Пример диалога': 'Example dialogue',
+    'Редактировать персонажа': 'Edit character',
+    'Обязательное поле': 'Required',
+    'Появится в начале игры': 'Shown at the start of the game',
     'Интервьюер': 'Interviewer',
     'Тема интервью': 'Interview topic',
     'Источник не поддерживает формат чата':

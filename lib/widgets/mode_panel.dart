@@ -5,7 +5,11 @@ import '../app_state.dart';
 import '../l10n_text.dart';
 import '../models.dart';
 import '../modes/chat_mode.dart';
+import '../modes/mode_composer.dart';
 import '../modes/mode_registry.dart';
+import '../modes/rp/library.dart';
+import '../modes/rp/roleplay.dart';
+import '../modes/rp/scene_panel.dart';
 
 Future<void> showModePanel(BuildContext context, ChatSession chat) {
   final state = context.read<AppState>();
@@ -55,10 +59,109 @@ class _ModePanelState extends State<_ModePanel> {
   late final field = TextEditingController(
     text: initial?.settings[selected.fieldKey]?.toString() ?? '',
   );
+  late final game = RpDraft(Roleplay.read(initial));
+  Future<void> pickCharacter() async {
+    final state = widget.state;
+    final card = await showRpLibrary(
+      context,
+      cards: state.data.rpCards,
+      save: state.saveRpCard,
+      delete: state.deleteRpCard,
+      pick: true,
+    );
+    if (mounted && card != null) setState(() => game.card = card);
+  }
+
   bool get plain => selected == ModeRegistry.plain;
+
+  void showPreview(ModeBinding binding, bool copy) {
+    final source = widget.chat;
+    final snapshot = ChatSession(
+      id: source.id,
+      serverId: source.serverId,
+      systemPrompt: source.systemPrompt,
+      maxTokens: source.maxTokens,
+      mode: binding,
+      messages: [
+        for (final m in source.messages)
+          if (!copy || selectedIds.contains(m.id)) m,
+      ],
+    );
+    final limit = source.isLiteRt
+        ? source.launch.contextLength
+        : widget.state.contextUsage(source)?.limit;
+    History rows;
+    try {
+      rows = ModeComposer.prepare(
+        chat: snapshot,
+        mode: selected,
+        target: ChatMessage(id: newId(), role: 'assistant'),
+        limit: limit,
+        preview: true,
+      ).history;
+    } on ModeContextOverflow {
+      rows = [];
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        insetPadding: const EdgeInsets.all(14),
+        title: const Text('Контекст сцены'),
+        content: SizedBox(
+          width: 540,
+          child: rows.isEmpty
+              ? const Text(
+                  'Контекста недостаточно. Сократите запрос или инструкции режима.',
+                )
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: rows.length + 1,
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return const Text(
+                        'До следующей реплики. При отправке история может сократиться.',
+                      );
+                    }
+                    final row = rows[index - 1];
+                    final body = row['content'];
+                    final text = body is List
+                        ? body
+                              .map(
+                                (p) => p['type'] == 'text'
+                                    ? p['text']
+                                    : L10n.t('Вложение'),
+                              )
+                              .join('\n')
+                        : body.toString();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row['role'] as String,
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          SelectableText(text),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
+    game.dispose();
     field.dispose();
     super.dispose();
   }
@@ -80,10 +183,13 @@ class _ModePanelState extends State<_ModePanel> {
     String? preview;
     if (!plain) {
       try {
-        final settings = <String, Object?>{
-          if (initial?.id == selected.id) ...initial!.settings,
-          if (selected.fieldLabel != null) selected.fieldKey: field.text.trim(),
-        };
+        final settings = selected is Roleplay
+            ? game.value?.toJson() ?? const <String, Object?>{}
+            : <String, Object?>{
+                if (initial?.id == selected.id) ...initial!.settings,
+                if (selected.fieldLabel != null)
+                  selected.fieldKey: field.text.trim(),
+              };
         candidate = state.modes.bind(selected.id, settings: settings);
         preview = [
           chat.systemPrompt.trim(),
@@ -151,39 +257,53 @@ class _ModePanelState extends State<_ModePanel> {
                   const Text('Дождитесь завершения ответа'),
                 if (stale)
                   const Text('Чат изменился. Откройте настройки заново.'),
-                for (final mode in state.modes.modes)
-                  if (mode == ModeRegistry.plain || state.modeEnabled(mode.id))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                        color: mode == selected
-                            ? colors.secondaryContainer
-                            : colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(16),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                          enabled: !busy,
-                          selected: mode == selected,
-                          selectedColor: colors.onSecondaryContainer,
-                          leading: Icon(
-                            mode == ModeRegistry.plain
-                                ? Icons.chat_bubble_outline_rounded
-                                : Icons.record_voice_over_outlined,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final mode in state.modes.modes)
+                      if (mode == ModeRegistry.plain ||
+                          state.modeEnabled(mode.id))
+                        ChoiceChip(
+                          showCheckmark: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
                           ),
-                          title: Text(
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                          ),
+                          selected: mode == selected,
+                          avatar: mode is Roleplay
+                              ? const Icon(
+                                  Icons.theater_comedy_outlined,
+                                  size: 18,
+                                )
+                              : null,
+                          label: Text(
                             mode == ModeRegistry.plain
                                 ? 'Обычный чат'
                                 : mode.title,
                           ),
-                          trailing: Icon(
-                            mode == selected
-                                ? Icons.check_circle_rounded
-                                : Icons.circle_outlined,
-                          ),
-                          onTap: () => setState(() => selected = mode),
+                          onSelected: busy
+                              ? null
+                              : (_) => setState(() => selected = mode),
                         ),
-                      ),
-                    ),
+                  ],
+                ),
+                if (selected is Roleplay && candidate != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.visibility_outlined),
+                    label: const Text('Контекст сцены'),
+                    onPressed: () => showPreview(candidate!, copy),
+                  ),
+                if (selected is Roleplay)
+                  RpPanel(
+                    draft: game,
+                    enabled: !busy,
+                    pick: pickCharacter,
+                    changed: () => setState(() {}),
+                  ),
                 if (!plain && selected.fieldLabel != null) ...[
                   const SizedBox(height: 12),
                   TextField(

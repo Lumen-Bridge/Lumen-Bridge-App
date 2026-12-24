@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/app_state.dart';
 import 'package:lm_chat/litert_lm.dart';
 import 'package:lm_chat/models.dart';
+import 'package:lm_chat/modes/rp/roleplay.dart';
 import 'package:lm_chat/screens/home_screen.dart';
 import 'package:lm_chat/screens/welcome_screen.dart';
 import 'package:lm_chat/sync/bundle.dart';
@@ -42,6 +43,54 @@ void main() {
       (_) {},
     );
   }
+
+  test(
+    'RP sends one opening, updated memory and raw actions on device',
+    () async {
+      final chat = state.newChat(local: model);
+      const card = RpCard(name: 'El', greeting: '*smiles* Welcome');
+      void configure(String fact) {
+        final binding = state.modes.bind(
+          Roleplay.key,
+          settings: RpScene(
+            card: card,
+            role: 'pilot',
+            scene: 'moon',
+            facts: [fact],
+          ).toJson(),
+        );
+        expect(state.applyMode(chat, binding), same(chat));
+      }
+
+      configure('initial fact');
+      final requests = <List>[];
+      messenger.setMockMethodCallHandler(LiteRtLm.channel, (call) async {
+        final args = call.arguments as Map;
+        requests.add(args['history'] as List);
+        await emit(args['id'], '*waves*');
+        return null;
+      });
+      await state.send('*enters*');
+      configure('changed fact');
+      await state.send('hello');
+      await state.regenerate();
+      expect(requests, hasLength(3));
+      for (final rows in requests) {
+        expect(rows.first['role'], 'system');
+        expect(
+          'Welcome'.allMatches(rows.first['content'] as String),
+          hasLength(1),
+        );
+        expect(rows[1], {'role': 'user', 'content': '*enters*'});
+      }
+      expect(requests.first.first['content'], contains('initial fact'));
+      expect(requests.last.first['content'], contains('changed fact'));
+      expect(requests.last.first['content'], isNot(contains('initial fact')));
+      expect(chat.messages, hasLength(4));
+      expect(chat.messages.last.content, '*waves*');
+      expect(chat.systemPrompt, isEmpty);
+    },
+  );
 
   // The actual filesystem and stream tests now run in ModelStoreTest.kt.
   test(
