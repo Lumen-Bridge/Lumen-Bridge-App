@@ -1,6 +1,44 @@
 part of 'app_state.dart';
 
 extension AppStateModes on AppState {
+  JsonMode? installedPackage(String id) =>
+      data.packages.reversed.where((p) => p.id == id).firstOrNull;
+
+  bool installPackage(JsonMode mode, {required JsonMode? previous}) {
+    if (!identical(installedPackage(mode.id), previous) ||
+        _baseModes.modes.any((m) => m.id == mode.id) ||
+        (previous != null && !mode.newerThan(previous))) {
+      return false;
+    }
+    data.packages = List.unmodifiable([...data.packages, mode]);
+    _scheduleSave();
+    notifyListeners();
+    return true;
+  }
+
+  bool removePackage(JsonMode mode) {
+    if (installedPackage(mode.id) != mode ||
+        data.chats.any((c) => c.mode?.id == mode.id && modeBusy(c))) {
+      return false;
+    }
+    data.packages = List.unmodifiable(
+      data.packages.where((p) => p.id != mode.id),
+    );
+    for (final chat in data.chats.where((c) => c.mode?.id == mode.id)) {
+      _approvedModes.remove(chat.id);
+    }
+    _scheduleSave();
+    notifyListeners();
+    return true;
+  }
+
+  Future<File?> exportPackage(JsonMode mode) => _shareJson(
+    mode.id,
+    mode.title,
+    jsonDecode(mode.source),
+    modePackage: true,
+  );
+
   String saveRpCard(RpCard card, {String? id}) {
     if (RpCard.parse(card.toJson()) == null) {
       throw ArgumentError('Invalid character');
@@ -52,6 +90,7 @@ extension AppStateModes on AppState {
 
   bool requiresModeCopy(ChatSession chat, ModeBinding? next) =>
       (chat.mode?.id != next?.id ||
+          chat.mode?.settings['package'] != next?.settings['package'] ||
           (next?.id == Roleplay.key &&
               chat.mode?.id == Roleplay.key &&
               jsonEncode(chat.mode?.settings['card']) !=

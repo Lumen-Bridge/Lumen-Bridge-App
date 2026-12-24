@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../l10n_text.dart';
 import '../models.dart';
 import '../modes/chat_mode.dart';
+import '../modes/json_mode.dart';
 import '../modes/mode_composer.dart';
 import '../modes/mode_registry.dart';
 import '../modes/rp/library.dart';
@@ -72,6 +73,7 @@ class _ModePanelState extends State<_ModePanel> {
     if (mounted && card != null) setState(() => game.card = card);
   }
 
+  final drafts = <JsonMode, Map<String, String>>{};
   bool get plain => selected == ModeRegistry.plain;
 
   void showPreview(ModeBinding binding, bool copy) {
@@ -179,6 +181,21 @@ class _ModePanelState extends State<_ModePanel> {
         (!state.modeEnabled(initial!.id) ||
             state.modes.resolve(initial) == null);
     final stale = chat.mode != initial || state.activeChat != chat;
+    final original = state.modes.resolve(initial);
+    final package = selected is JsonMode ? selected as JsonMode : null;
+    final values = package == null
+        ? <String, String>{}
+        : drafts.putIfAbsent(package, () {
+            final saved = original == package
+                ? initial?.settings['values']
+                : null;
+            return {
+              for (final f in package.fields)
+                f.id: saved is Map && saved[f.id] is String
+                    ? saved[f.id] as String
+                    : f.fallback,
+            };
+          });
     ModeBinding? candidate;
     String? preview;
     if (!plain) {
@@ -190,11 +207,13 @@ class _ModePanelState extends State<_ModePanel> {
                 if (selected.fieldLabel != null)
                   selected.fieldKey: field.text.trim(),
               };
-        candidate = state.modes.bind(selected.id, settings: settings);
+        candidate =
+            package?.snapshot(values) ??
+            state.modes.bind(selected.id, settings: settings);
         preview = [
           chat.systemPrompt.trim(),
-          selected.instructions(settings),
-          selected.examples(settings),
+          selected.instructions(candidate!.settings),
+          selected.examples(candidate.settings),
         ].where((s) => s.isNotEmpty).join('\n\n');
       } catch (_) {
         candidate = null;
@@ -261,7 +280,10 @@ class _ModePanelState extends State<_ModePanel> {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    for (final mode in state.modes.modes)
+                    for (final mode in {
+                      ...state.modes.modes,
+                      if (original is JsonMode) original,
+                    })
                       if (mode == ModeRegistry.plain ||
                           state.modeEnabled(mode.id))
                         ChoiceChip(
@@ -283,6 +305,8 @@ class _ModePanelState extends State<_ModePanel> {
                           label: Text(
                             mode == ModeRegistry.plain
                                 ? 'Обычный чат'
+                                : mode is JsonMode
+                                ? '${mode.title} · JSON v${mode.version}'
                                 : mode.title,
                           ),
                           onSelected: busy
@@ -291,6 +315,26 @@ class _ModePanelState extends State<_ModePanel> {
                         ),
                   ],
                 ),
+                if (package != null) ...[
+                  Text(package.id),
+                  for (final f in package.fields)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: TextFormField(
+                        key: ValueKey((package, f.id)),
+                        initialValue: values[f.id],
+                        enabled: !busy,
+                        maxLength: f.limit,
+                        decoration: InputDecoration(
+                          labelText: f.mandatory ? '${f.label} *' : f.label,
+                          border: const OutlineInputBorder(),
+                        ),
+                        onChanged: (v) => setState(() => values[f.id] = v),
+                      ),
+                    ),
+                  if (candidate == null)
+                    const Text('Проверьте настройки режима'),
+                ],
                 if (selected is Roleplay && candidate != null)
                   OutlinedButton.icon(
                     icon: const Icon(Icons.visibility_outlined),

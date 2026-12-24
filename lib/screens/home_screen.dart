@@ -11,6 +11,7 @@ import '../app_state.dart';
 import '../chat_scroll_memory.dart';
 import '../l10n_text.dart';
 import '../models.dart';
+import '../modes/json_mode.dart';
 import '../modes/rp/roleplay.dart';
 import '../modes/rp/scene_panel.dart';
 import '../theme.dart';
@@ -1088,6 +1089,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
         });
 
+    final package = approved ? state.modes.resolve(chat?.mode) : null;
     final appBar = _selectionMode && chat != null
         ? _selectionAppBar(state, chat, _selectedMessages(chat))
         : AppBar(
@@ -1381,6 +1383,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           return RepaintBoundary(
                                             key: ValueKey(message.id),
                                             child: MessageBubble(
+                                              blockImages:
+                                                  chat.mode != null &&
+                                                  !chat.mode!.id.startsWith(
+                                                    'builtin.',
+                                                  ),
                                               character: game?.card.name,
                                               message: message,
                                               selectionMode: _selectionMode,
@@ -1483,6 +1490,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
+                  if (package is JsonMode &&
+                      package.replies.isNotEmpty &&
+                      !_selectionMode &&
+                      !_voice.listening)
+                    SizedBox(
+                      height: 50,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          for (final reply in package.replies)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ActionChip(
+                                label: RichText(
+                                  text: TextSpan(
+                                    text: reply,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  final text = [
+                                    if (_input.text.isNotEmpty) _input.text,
+                                    reply,
+                                  ].join('\n');
+                                  _input.value = TextEditingValue(
+                                    text: text,
+                                    selection: TextSelection.collapsed(
+                                      offset: text.length,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   if (_pendingAttachments.isNotEmpty)
                     _PendingImages(
                       attachments: _pendingAttachments,

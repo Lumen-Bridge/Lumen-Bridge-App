@@ -14,6 +14,7 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     this.character,
+    this.blockImages = false,
     this.onRetry,
     this.onDelete,
     this.onSelectVersion,
@@ -67,6 +68,7 @@ class MessageBubble extends StatelessWidget {
   final bool showRetry;
   final bool showContinue;
 
+  final bool blockImages;
   final String? character;
   bool get roleplay => character != null;
 
@@ -236,7 +238,10 @@ class MessageBubble extends StatelessWidget {
                     '${message.displayContent} ▍',
                     style: LumenStyle.message(context),
                   )
-                : MarkdownView(message.displayContent, allowImages: !roleplay),
+                : MarkdownView(
+                    message.displayContent,
+                    allowImages: !roleplay && !blockImages,
+                  ),
           if (message.streaming && (!hasContent || message.status != null))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),

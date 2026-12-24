@@ -8,6 +8,7 @@ import '../app_version.dart';
 import '../format_utils.dart';
 import '../l10n_text.dart';
 import '../models.dart';
+import '../modes/json_mode.dart';
 import '../modes/mode_registry.dart';
 import '../modes/rp/library.dart';
 import '../server_share.dart';
@@ -16,6 +17,7 @@ import '../widgets/colibri_panel.dart';
 import '../widgets/local_models.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/model_settings_sheet.dart';
+import '../widgets/package_manager.dart';
 import '../widgets/params_sheet.dart';
 import '../widgets/profile_sheet.dart';
 import '../widgets/prompt_library_sheet.dart';
@@ -454,9 +456,10 @@ class _SettingsBody extends StatelessWidget {
                   ),
                 ),
               ),
+              PackageManager(state: state),
               const _SectionHeader(title: 'Встроенные режимы'),
               for (final mode in state.modes.modes)
-                if (mode != ModeRegistry.plain)
+                if (mode != ModeRegistry.plain && mode is! JsonMode)
                   Card(
                     child: SwitchListTile.adaptive(
                       title: Text(mode.title),

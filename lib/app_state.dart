@@ -28,6 +28,7 @@ import 'model_catalog.dart';
 import 'models.dart';
 import 'modes/chat_mode.dart';
 import 'modes/interviewer.dart';
+import 'modes/json_mode.dart';
 import 'modes/mode_composer.dart';
 import 'modes/mode_registry.dart';
 import 'modes/rp/roleplay.dart';
@@ -45,14 +46,14 @@ import 'sync/relay_sync.dart';
 import 'sync/service.dart';
 import 'sync/store.dart';
 
-part 'app_state_modes.dart';
-part 'app_state_transfer.dart';
-part 'app_state_relay.dart';
-part 'app_state_chats.dart';
-part 'app_state_settings.dart';
-part 'app_state_models.dart';
-part 'app_state_generation.dart';
 part 'app_state_approvals.dart';
+part 'app_state_chats.dart';
+part 'app_state_generation.dart';
+part 'app_state_models.dart';
+part 'app_state_modes.dart';
+part 'app_state_relay.dart';
+part 'app_state_settings.dart';
+part 'app_state_transfer.dart';
 
 class ModelFetchResult {
   ModelFetchResult({
@@ -210,7 +211,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     LmClient? client,
     SecretStore? secretStore,
     LmClient Function()? generationClientFactory,
-  }) : modes = modes ?? ModeRegistry([const Interviewer(), const Roleplay()]),
+  }) : _baseModes =
+           modes ?? ModeRegistry([const Interviewer(), const Roleplay()]),
        _client = client ?? LmClient(),
        _store = HistoryStore(secretStore: secretStore),
        _generation = GenerationController(
@@ -227,7 +229,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  final ModeRegistry modes;
+  final ModeRegistry _baseModes;
+  List<JsonMode>? _cachedPackages;
+  late ModeRegistry _registry;
+  ModeRegistry get modes {
+    final packages = data.packages;
+    if (!identical(packages, _cachedPackages)) {
+      _registry = _baseModes.withPackages(packages);
+      _cachedPackages = packages;
+    }
+    return _registry;
+  }
+
   final _approvedModes = <String, (String, String, String, String)>{};
   final LmClient _client;
   final HistoryStore _store;

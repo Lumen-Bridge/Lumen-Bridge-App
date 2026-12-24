@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lumen Bridge JSON mode v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "id", "version", "name", "instructions"],
+  "properties": {
+    "apiVersion": {"const": 1},
+    "id": {"type": "string", "maxLength": 96, "pattern": "^(?!builtin\\.)[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$"},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"},
+    "name": {"$ref": "#/$defs/text", "maxLength": 80},
+    "instructions": {"$ref": "#/$defs/text", "maxLength": 65536},
+    "quickReplies": {
+      "type": "array", "maxItems": 16,
+      "items": {"$ref": "#/$defs/text", "maxLength": 256}
+    },
+    "fields": {
+      "type": "array", "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "label", "required", "maxLength"],
+        "properties": {
+          "id": {"type": "string", "maxLength": 40, "pattern": "^[a-z][a-z0-9_]*$"},
+          "type": {"const": "text"},
+          "label": {"$ref": "#/$defs/text", "maxLength": 100},
+          "required": {"type": "boolean"},
+          "maxLength": {"type": "integer", "minimum": 1, "maximum": 4096},
+          "default": {"$ref": "#/$defs/plain", "maxLength": 4096}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "plain": {"type": "string", "pattern": "^[^<>\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u202a-\\u202e\\u2066-\\u2069]*$"},
+    "text": {"$ref": "#/$defs/plain", "pattern": "\\S"}
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "example.interviewer",
+  "version": "1.0.0",
+  "name": "Интервьюер",
+  "fields": [
+    {"id": "topic", "type": "text", "label": "Тема", "required": true, "maxLength": 120}
+  ],
+  "instructions": "Проведи интервью по теме {{topic}}. Задавай по одному вопросу и жди ответа.",
+  "quickReplies": ["Дай подсказку", "Завершить и подвести итоги"]
+}

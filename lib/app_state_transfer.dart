@@ -519,16 +519,20 @@ extension AppStateTransfer on AppState {
   Future<File?> _shareJson(
     String prefix,
     String subject,
-    Object payload,
-  ) async {
+    Object payload, {
+    bool modePackage = false,
+  }) async {
     try {
       final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}${Platform.pathSeparator}${prefix}_${_exportStamp()}.json',
-      );
-      final json = await Isolate.run(
-        () => const JsonEncoder.withIndent('  ').convert(payload),
-      );
+      final name = modePackage
+          ? 'mode_${prefix}_${_exportStamp()}.lumen-mode.json'
+          : '${prefix}_${_exportStamp()}.json';
+      final file = File('${dir.path}${Platform.pathSeparator}$name');
+      final json = modePackage
+          ? jsonEncode(payload)
+          : await Isolate.run(
+              () => const JsonEncoder.withIndent('  ').convert(payload),
+            );
       await file.writeAsString(json, flush: true);
       await SharePlus.instance.share(
         ShareParams(

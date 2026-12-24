@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'modes/chat_mode.dart';
+import 'modes/json_mode.dart';
 import 'modes/rp/roleplay.dart';
 
 final Random _idRandom = Random.secure();
@@ -2605,6 +2606,7 @@ class AppData {
     this.setupDone = false,
     this.backgroundGeneration = true,
     this.chatModesEnabled = true,
+    this.packages = const [],
     this.disabledModes = const {},
     this.liteRtMode = LiteRtMode.cpu,
     this.autoCheckUpdates = true,
@@ -2686,6 +2688,7 @@ class AppData {
   /// generated, so Android does not freeze the connection.
   bool backgroundGeneration;
   bool chatModesEnabled;
+  List<JsonMode> packages;
   Set<String> disabledModes;
   LiteRtMode liteRtMode;
 
@@ -2717,6 +2720,8 @@ class AppData {
         .map((s) => s.toJson(includeSecrets: includeSecrets))
         .toList(),
     'chats': chats.map((c) => c.toJson()).toList(),
+    if (packages.isNotEmpty)
+      'modePackages': [for (final p in packages) p.source],
     if (rpCards.isNotEmpty)
       'rpCards': rpCards.map((id, card) => MapEntry(id, card.toJson())),
     'promptTemplates': promptTemplates.map((t) => t.toJson()).toList(),
@@ -2775,6 +2780,7 @@ class AppData {
             .map(ChatSession.fromJson)
             .toList() ??
         [],
+    packages: JsonMode.restore(json['modePackages']),
     rpCards: RpCard.library(json['rpCards']),
     promptTemplates:
         (json['promptTemplates'] as List?)

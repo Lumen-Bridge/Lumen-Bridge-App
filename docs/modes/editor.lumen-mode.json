@@ -1,0 +1,12 @@
+{
+  "apiVersion": 1,
+  "id": "example.editor",
+  "version": "1.0.0",
+  "name": "Редактор",
+  "fields": [
+    {"id": "audience", "type": "text", "label": "Аудитория", "required": true, "maxLength": 120, "default": "широкая аудитория"},
+    {"id": "style", "type": "text", "label": "Стиль", "required": false, "maxLength": 80, "default": "нейтральный"}
+  ],
+  "instructions": "Помоги отредактировать текст. Аудитория — {{audience}}. Стиль — {{style}}. Сохрани факты и кратко объясни правки.",
+  "quickReplies": ["Сократи вдвое", "Предложи заголовок"]
+}
