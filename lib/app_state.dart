@@ -19,6 +19,8 @@ import 'format_utils.dart';
 import 'generation_controller.dart';
 import 'history_store.dart';
 import 'import_options.dart';
+import 'inference/context_builder.dart';
+import 'inference/contracts.dart';
 import 'keep_alive.dart';
 import 'l10n.dart';
 import 'litert_lm.dart';

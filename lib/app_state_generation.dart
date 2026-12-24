@@ -139,7 +139,7 @@ extension AppStateGeneration on AppState {
             (started != null
                 ? DateTime.now().difference(started).inMilliseconds
                 : generation.elapsedMilliseconds);
-        _applyTokenFallback(message, _historyFor(chat, message));
+        _applyTokenFallback(message, ContextBuilder.history(chat, message));
       }
       message.generationStartedAt = null;
       // Keep the job id after a network failure so "Догрузить ответ" can try
@@ -266,7 +266,7 @@ extension AppStateGeneration on AppState {
     message.error = null;
     message.streaming = true;
     final before = message.content;
-    await _generate(
+    final canRetry = await _generate(
       chat: chat,
       server: server,
       placeholder: message,
@@ -275,9 +275,7 @@ extension AppStateGeneration on AppState {
 
     // Some chat templates reject a trailing assistant message or return
     // nothing. Retry once with the partial answer inside a user instruction.
-    if (!chat.isLiteRt &&
-        !_generation.isAborted(chat.id) &&
-        message.content == before) {
+    if (!chat.isLiteRt && canRetry && message.content == before) {
       message.error = null;
       await _generate(
         chat: chat,
@@ -289,68 +287,11 @@ extension AppStateGeneration on AppState {
     }
   }
 
-  /// Builds the context from the answers that are currently selected, so a
-  /// regenerated chat sends the variant the user sees.
-  List<Map<String, dynamic>> _historyFor(
-    ChatSession chat,
-    ChatMessage placeholder,
-  ) {
-    final history = <Map<String, dynamic>>[];
-    if (chat.systemPrompt.trim().isNotEmpty) {
-      history.add({'role': 'system', 'content': chat.systemPrompt.trim()});
-    }
-    for (final message in chat.messages) {
-      if (message.id == placeholder.id) continue;
-      final content = message.displayContent.trim();
-      if (message.isUser && message.attachments.isNotEmpty) {
-        final parts = <Map<String, dynamic>>[
-          if (content.isNotEmpty) {'type': 'text', 'text': content},
-          for (final attachment in message.attachments)
-            {
-              'type': 'image_url',
-              'image_url': {'url': attachment.dataUrl},
-            },
-        ];
-        if (parts.isNotEmpty) {
-          history.add({'role': message.role, 'content': parts});
-        }
-        continue;
-      }
-      if (content.isEmpty) continue;
-      history.add({'role': message.role, 'content': content});
-    }
-    return history;
-  }
-
-  /// Conversation up to the answer being continued, with that answer as the
-  /// final `assistant` message. Chat-completions servers treat a trailing
-  /// assistant message as a prefill and continue from it.
-  List<Map<String, dynamic>> _historyForContinuation(
-    ChatSession chat,
-    ChatMessage target, {
-    bool asInstruction = false,
-  }) {
-    final history = _historyFor(chat, target);
-    final content = target.displayContent.trim();
-    if (content.isEmpty) return history;
-    if (asInstruction) {
-      history.add({
-        'role': 'user',
-        'content':
-            'Продолжи свой предыдущий ответ с того места, где он остановился. '
-            'Не повторяй уже написанное.\n\n'
-            'Уже написанное:\n$content\n\nПродолжение:',
-      });
-    } else {
-      history.add({'role': 'assistant', 'content': content});
-    }
-    return history;
-  }
-
   /// Streams one answer into [placeholder]. Shared by a new message and by
   /// regeneration, so both paths persist partial text and bridge jobs the same
   /// way.
-  Future<void> _generate({
+  /// Returns false if validation or cancellation rules out a fallback.
+  Future<bool> _generate({
     required ChatSession chat,
     required ServerConfig? server,
     required ChatMessage placeholder,
@@ -369,7 +310,7 @@ extension AppStateGeneration on AppState {
       chat.updatedAt = DateTime.now();
       _scheduleSave();
       notifyListeners();
-      return;
+      return false;
     }
     if (server != null &&
         !server.isExternal &&
@@ -385,7 +326,7 @@ extension AppStateGeneration on AppState {
       chat.updatedAt = DateTime.now();
       _scheduleSave();
       notifyListeners();
-      return;
+      return false;
     }
     final contentBefore = placeholder.content;
     final reasoningBefore = placeholder.reasoning;
@@ -396,7 +337,7 @@ extension AppStateGeneration on AppState {
     final firstTokenBefore = placeholder.firstTokenMs;
     final estimatedBefore = placeholder.tokensEstimated;
     final toolsBefore = placeholder.toolCalls.length;
-    if (isGenerating(chat)) return;
+    if (isGenerating(chat)) return false;
     if (server != null) _lastModel = chat.model;
     placeholder.model = chat.model;
     placeholder.promptTokens = null;
@@ -414,12 +355,12 @@ extension AppStateGeneration on AppState {
     notifyListeners();
 
     final history = isContinuation
-        ? _historyForContinuation(
+        ? ContextBuilder.continuation(
             chat,
             placeholder,
             asInstruction: continuationInstruction || chat.isLiteRt,
           )
-        : _historyFor(chat, placeholder);
+        : ContextBuilder.history(chat, placeholder);
     AppLog.instance.info(
       isContinuation ? 'Продолжение генерации' : 'Начало генерации',
       detail:
@@ -431,6 +372,11 @@ extension AppStateGeneration on AppState {
       chat: chat,
       placeholder: placeholder,
       history: history,
+      operation: isContinuation
+          ? GenerationOperation.continuation
+          : isRegeneration
+          ? GenerationOperation.regenerate
+          : GenerationOperation.send,
       onBridgeUnsupported: (message) {
         statusMessage = message;
         notifyListeners();
@@ -450,6 +396,7 @@ extension AppStateGeneration on AppState {
     var retryTransport = false;
     var retryAuth = false;
     var willRetry = false;
+    late final bool aborted;
 
     try {
       if (server != null && chat.launch.loadOnDemand) {
@@ -553,7 +500,7 @@ extension AppStateGeneration on AppState {
       }
     } finally {
       generation.stop();
-      final aborted = _generation.isAborted(chat.id);
+      aborted = _generation.isAborted(chat.id);
       placeholder.streaming = false;
       placeholder.status = null;
       // Tools run only on the native MCP stream, which cannot be resumed after
@@ -647,14 +594,14 @@ extension AppStateGeneration on AppState {
       if (keepAlive) await BackgroundKeepAlive.stop();
     }
 
-    if ((retryTransport || retryAuth) && !_generation.isAborted(chat.id)) {
+    if ((retryTransport || retryAuth) && !aborted) {
       placeholder.error = null;
       placeholder.streaming = false;
       if (retryTransport) {
         notifyListeners();
         await Future<void>.delayed(const Duration(seconds: 2));
       }
-      await _generate(
+      return _generate(
         chat: chat,
         server: server,
         placeholder: placeholder,
@@ -665,6 +612,7 @@ extension AppStateGeneration on AppState {
         allowAuthRetry: retryAuth ? false : allowAuthRetry,
       );
     }
+    return !aborted;
   }
 
   void _applyUsage(ChatMessage message, ChatUsage usage) {

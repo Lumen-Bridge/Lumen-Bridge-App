@@ -8,8 +8,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api_exception.dart';
 import 'chat_chunks.dart';
+import 'inference/contracts.dart';
 import 'l10n.dart';
-import 'models.dart';
 
 /// Only the digest and display name travel with history. Paths stay on device.
 class LocalModel {
@@ -104,31 +104,28 @@ class LiteRtLm {
   static const channel = MethodChannel('lm_chat/litert');
   static final instance = LiteRtLm();
   String? _active;
-  int _serial = 0;
-  String? _chatId;
-
-  Stream<ChatChunk> generate(
-    ChatSession chat,
-    List<Map<String, dynamic>> history,
-  ) {
+  Stream<ChatChunk> generate(GenerationRequest request) {
+    final history = request.history;
     if (_active != null) {
       return Stream.error(ApiException(L10n.t('Локальная модель занята')));
     }
-    final key = chat.serverId.substring(ChatSession.localPrefix.length);
+    final key = request.source.id;
     if (!LocalModel.validKey.hasMatch(key)) {
       return Stream.error(
         ApiException(L10n.t('Импортируйте модель на это устройство')),
       );
     }
-    if (history.any((item) => item['content'] is! String) ||
-        !chat.responseFormat.isText) {
+    const capabilities = ProviderCapabilities.local;
+    if ((!capabilities.images &&
+            history.any((item) => item['content'] is! String)) ||
+        (!capabilities.structuredOutput && !request.responseFormat.isText)) {
       return Stream.error(
         ApiException(L10n.t('LiteRT-LM поддерживает только текст')),
       );
     }
-    final id = '${++_serial}';
+    final id = request.requestId;
     _active = id;
-    _chatId = chat.id;
+
     final output = StreamController<ChatChunk>();
     channel.setMethodCallHandler((call) async {
       if (call.method == 'chunk' &&
@@ -143,11 +140,11 @@ class LiteRtLm {
           'id': id,
           'key': key,
           'history': history,
-          'temperature': chat.temperature,
-          'topK': chat.topK,
-          'topP': chat.topP,
-          'maxTokens': chat.maxTokens,
-          'penalty': chat.repeatPenalty,
+          'temperature': request.temperature,
+          'topK': request.topK,
+          'topP': request.topP,
+          'maxTokens': request.maxTokens,
+          'penalty': request.repeatPenalty,
         });
       } catch (e) {
         final message = switch (e) {
@@ -164,7 +161,7 @@ class LiteRtLm {
       } finally {
         channel.setMethodCallHandler(null);
         _active = null;
-        _chatId = null;
+
         await output.close();
       }
     }
@@ -173,8 +170,8 @@ class LiteRtLm {
     return output.stream;
   }
 
-  Future<void> stop(String chatId) async {
-    if (_chatId != chatId) return;
+  Future<void> stop(String requestId) async {
+    if (_active != requestId) return;
     try {
       await channel.invokeMethod<void>('cancel', _active);
     } on PlatformException {

@@ -7,6 +7,7 @@ import 'package:lm_chat/models.dart';
 
 class _FakeClient extends LmClient {
   int calls = 0;
+  void Function()? onStart;
 
   @override
   Stream<ChatChunk> streamChat({
@@ -22,6 +23,7 @@ class _FakeClient extends LmClient {
     int? ttlSeconds,
   }) async* {
     calls++;
+    onStart?.call();
     yield ChatChunk('ответ $calls', '');
   }
 }
@@ -72,4 +74,45 @@ void main() {
     expect(chat.messages.last.variantAt(1).content, 'ответ 1');
     expect(client.calls, 2);
   });
+
+  test(
+    'stopping a continuation before the first token suppresses fallback',
+    () async {
+      final client = _FakeClient();
+      final state = AppState(generationClientFactory: () => client);
+      final dir = await Directory.systemTemp.createTemp('lm_chat_stop_');
+      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(state.dispose);
+      state.dataFileOverride = () async => File('${dir.path}/data.json');
+      final config = ServerConfig(
+        id: 'pc',
+        name: 'PC',
+        baseUrl: 'http://127.0.0.1:1234',
+      );
+      final answer = ChatMessage(
+        id: 'a',
+        role: 'assistant',
+        content: 'partial',
+      );
+      final chat = ChatSession(
+        id: 'chat',
+        serverId: config.id,
+        model: 'model',
+        launch: const LaunchSettings(loadOnDemand: false),
+        messages: [
+          ChatMessage(id: 'u', role: 'user', content: 'question'),
+          answer,
+        ],
+      );
+      state.data.servers.add(config);
+      state.data.activeServerId = config.id;
+      state.data.chats.add(chat);
+      state.activeChat = chat;
+      client.onStart = state.stop;
+      await state.continueGeneration();
+      expect(client.calls, 1);
+      expect(answer.content, 'partial');
+      expect(state.isGenerating(chat), isFalse);
+    },
+  );
 }
