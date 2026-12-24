@@ -26,6 +26,9 @@ import 'l10n.dart';
 import 'litert_lm.dart';
 import 'model_catalog.dart';
 import 'models.dart';
+import 'modes/interviewer.dart';
+import 'modes/mode_composer.dart';
+import 'modes/mode_registry.dart';
 import 'plugin_client.dart';
 import 'profile.dart';
 import 'relay_auth.dart';
@@ -40,6 +43,7 @@ import 'sync/relay_sync.dart';
 import 'sync/service.dart';
 import 'sync/store.dart';
 
+part 'app_state_modes.dart';
 part 'app_state_transfer.dart';
 part 'app_state_relay.dart';
 part 'app_state_chats.dart';
@@ -200,10 +204,12 @@ class RelayAccountResult {
 
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppState({
+    ModeRegistry? modes,
     LmClient? client,
     SecretStore? secretStore,
     LmClient Function()? generationClientFactory,
-  }) : _client = client ?? LmClient(),
+  }) : modes = modes ?? ModeRegistry([const Interviewer()]),
+       _client = client ?? LmClient(),
        _store = HistoryStore(secretStore: secretStore),
        _generation = GenerationController(
          clientFactory: generationClientFactory,
@@ -219,6 +225,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  final ModeRegistry modes;
+  final _approvedModes = <String, (String, String, String, String)>{};
   final LmClient _client;
   final HistoryStore _store;
   late final SettingsStore _settings;
@@ -338,6 +346,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ..write(':')
         ..write(chat.model)
         ..write(':')
+        ..write(chat.mode?.fingerprint)
         ..write(isGenerating(chat) ? 1 : 0);
     }
     return buffer.toString();

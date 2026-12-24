@@ -365,7 +365,7 @@ extension AppStateChats on AppState {
     chat.syncEnabled = enabled;
     if (!enabled) {
       // Removing an opted-out chat later must not emit a relay deletion.
-      sync.store.relay.synced.remove(chat.id);
+      sync.store.relay.synced.remove(RelayChatPayload.recordId(chat));
       if (sync.store.relay.enabled) unawaited(sync.store.saveRelay());
     }
     _scheduleSave();

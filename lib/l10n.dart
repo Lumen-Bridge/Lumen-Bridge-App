@@ -573,6 +573,13 @@ class L10n {
     'Режим недоступен. Чат можно читать и экспортировать.':
         'Mode unavailable. You can read and export this chat.',
     'Конфликт режима · {title}': 'Mode conflict · {title}',
+    'Интервьюер': 'Interviewer',
+    'Тема интервью': 'Interview topic',
+    'Источник не поддерживает формат чата':
+        'The provider does not support this chat format',
+    'Контекста недостаточно. Сократите запрос или инструкции режима.':
+        'Not enough context. Shorten your request or mode instructions.',
+    'Проверьте настройки режима': 'Check mode settings',
     'Настройки режимов': 'Mode settings',
     'Включая персонажей и личные заметки':
         'Includes characters and personal notes',

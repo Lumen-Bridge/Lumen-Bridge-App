@@ -178,6 +178,35 @@ void main() {
     },
   );
 
+  test(
+    'mode context reaches LiteRT once and continuation ends in user',
+    () async {
+      final chat = state.newChat(local: model);
+      chat.updateMode(
+        state.modes.bind('builtin.interviewer', settings: {'topic': 'Dart'})!,
+      );
+      state.approveMode(chat);
+      final calls = <List>[];
+      messenger.setMockMethodCallHandler(LiteRtLm.channel, (call) async {
+        final args = call.arguments as Map;
+        calls.add(args['history'] as List);
+        await emit(args['id'], 'Hello');
+        return null;
+      });
+      await state.send('start');
+      await state.regenerate();
+      await state.continueGeneration();
+      expect(calls, hasLength(3));
+      for (final rows in calls) {
+        expect(rows.where((row) => row['role'] == 'system'), hasLength(1));
+        expect(rows.first['content'], contains('Dart'));
+        expect(rows.last['role'], 'user');
+      }
+      expect(chat.messages, hasLength(2));
+      expect(chat.systemPrompt, isEmpty);
+    },
+  );
+
   test('local generation works while disconnected and retains roles and visible history', () async {
     state.data.activeServerId = '';
     final chat = state.newChat(local: model)..systemPrompt = 'system';

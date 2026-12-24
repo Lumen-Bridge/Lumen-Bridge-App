@@ -10,6 +10,9 @@ abstract class ChatMode {
   static const supportedApi = 1;
 
   String get id;
+  String get title => id;
+  String? get fieldLabel => null;
+  String examples(Map<String, Object?> settings) => '';
   int get apiVersion;
   String get version;
   int get schemaVersion;

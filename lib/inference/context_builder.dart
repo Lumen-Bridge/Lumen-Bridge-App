@@ -5,13 +5,15 @@ abstract final class ContextBuilder {
   /// regenerated chat sends the variant the user sees.
   static List<Map<String, dynamic>> history(
     ChatSession chat,
-    ChatMessage placeholder,
-  ) {
+    ChatMessage placeholder, {
+    ChatMessage? pending,
+  }) {
     final history = <Map<String, dynamic>>[];
     if (chat.systemPrompt.trim().isNotEmpty) {
       history.add({'role': 'system', 'content': chat.systemPrompt.trim()});
     }
-    for (final message in chat.messages) {
+    for (final message
+        in pending == null ? chat.messages : [...chat.messages, pending]) {
       if (message.id == placeholder.id) continue;
       final content = message.displayContent.trim();
       if (message.isUser && message.attachments.isNotEmpty) {

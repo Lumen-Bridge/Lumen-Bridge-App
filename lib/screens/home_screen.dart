@@ -489,6 +489,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (chat != null && state.rejectUnavailableGeneration(chat)) return;
     final estimatedTokens = estimateTokens(text) + attachments.length * 256;
     if (chat != null &&
+        chat.mode == null &&
         state.exceedsContext(chat, text, imageCount: attachments.length)) {
       final usage = state.contextUsage(chat);
       final proceed = await showDialog<bool>(
@@ -514,14 +515,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
       if (proceed != true || !mounted) return;
     }
-    _input.clear();
-    final draftId = _draftChatId;
-    if (draftId != null) {
-      _drafts.remove(draftId);
-      _draftAttachments.remove(draftId);
+    if (state.activeChat != chat) return;
+    void clearDraft() {
+      _input.clear();
+      final draftId = _draftChatId;
+      if (draftId != null) {
+        _drafts.remove(draftId);
+        _draftAttachments.remove(draftId);
+      }
+      setState(_pendingAttachments.clear);
     }
-    setState(_pendingAttachments.clear);
-    unawaited(state.send(text, attachments: attachments));
+
+    if (chat?.mode == null) clearDraft();
+    unawaited(
+      state.send(
+        text,
+        attachments: attachments,
+        onAccepted: chat?.mode == null ? null : clearDraft,
+      ),
+    );
     _viewport.scrollToBottom(animate: false);
   }
 
@@ -786,6 +798,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ..showSnackBar(
             const SnackBar(content: Text('Сообщение не может быть пустым')),
           );
+        return;
+      }
+      if (result.regenerate &&
+          (state.activeChat != chat ||
+              !state.canRegenerateEdit(chat, message, result.text))) {
         return;
       }
       state.editUserMessage(

@@ -21,7 +21,7 @@ extension AppStateGeneration on AppState {
   }
 
   bool rejectUnavailableGeneration(ChatSession chat) {
-    if (chat.mode != null) {
+    if (chat.mode != null && !modeApproved(chat)) {
       statusMessage = L10n.t(
         'Режим недоступен. Чат можно читать и экспортировать.',
       );
@@ -40,7 +40,7 @@ extension AppStateGeneration on AppState {
     if (isDisconnected) return;
     final chats = onlyChat == null ? [...data.chats] : [onlyChat];
     for (final chat in chats) {
-      if (chat.mode != null || chat.isLiteRt || isGenerating(chat)) continue;
+      if (!modeApproved(chat) || chat.isLiteRt || isGenerating(chat)) continue;
       final messages = [...chat.messages];
       for (final message in messages) {
         if (!message.hasPendingJob) continue;
@@ -58,7 +58,7 @@ extension AppStateGeneration on AppState {
   /// Re-attaches to one answer after a network drop, without restarting the
   /// app. Used by the "Догрузить ответ" action in the message bubble.
   Future<void> resumeMessage(ChatSession chat, ChatMessage message) async {
-    if (chat.mode != null ||
+    if (!modeApproved(chat) ||
         chat.isLiteRt ||
         isGenerating(chat) ||
         !message.hasPendingJob) {
@@ -201,6 +201,7 @@ extension AppStateGeneration on AppState {
   Future<void> send(
     String text, {
     List<ChatAttachment> attachments = const [],
+    VoidCallback? onAccepted,
   }) async {
     final chat = activeChat;
     final trimmed = text.trim();
@@ -252,28 +253,34 @@ extension AppStateGeneration on AppState {
       notifyListeners();
       return;
     }
-    if (chat.archived) chat.archived = false;
-
-    chat.messages.add(
-      ChatMessage(
-        id: newId(),
-        role: 'user',
-        content: trimmed,
-        attachments: attachments,
-      ),
+    final outgoing = ChatMessage(
+      id: newId(),
+      role: 'user',
+      content: trimmed,
+      attachments: attachments,
     );
     final placeholder = ChatMessage(
       id: newId(),
       role: 'assistant',
       model: chat.model,
     )..streaming = true;
+    final prepared = _prepareMode(chat, placeholder, pending: outgoing);
+    if (chat.mode != null && prepared == null) return;
+    onAccepted?.call();
+    if (chat.archived) chat.archived = false;
+    chat.messages.add(outgoing);
     chat.messages.add(placeholder);
     if (chat.title == 'Новый чат') {
       chat.title = trimmed.isEmpty
           ? L10n.t('Изображение')
           : titleFromPrompt(trimmed);
     }
-    await _generate(chat: chat, server: server, placeholder: placeholder);
+    await _generate(
+      chat: chat,
+      server: server,
+      placeholder: placeholder,
+      prepared: prepared,
+    );
   }
 
   /// Continues the last answer instead of starting a new one or replacing it.
@@ -305,6 +312,13 @@ extension AppStateGeneration on AppState {
       notifyListeners();
       return;
     }
+    final prepared = _prepareMode(chat, message, continuation: true);
+    if (chat.mode != null && prepared == null) return;
+    if (prepared != null && !message.viewingLatest) {
+      final selected = message.displayContent;
+      message.archiveCurrent(model: message.model);
+      message.content = selected;
+    }
     message.activeVersion = 0;
     message.error = null;
     message.streaming = true;
@@ -313,17 +327,22 @@ extension AppStateGeneration on AppState {
       chat: chat,
       server: server,
       placeholder: message,
+      prepared: prepared,
       isContinuation: true,
     );
 
     // Some chat templates reject a trailing assistant message or return
     // nothing. Retry once with the partial answer inside a user instruction.
-    if (!chat.isLiteRt && canRetry && message.content == before) {
+    if (!chat.isLiteRt &&
+        canRetry &&
+        message.content == before &&
+        (prepared == null || prepared.continuationFallback != null)) {
       message.error = null;
       await _generate(
         chat: chat,
         server: server,
         placeholder: message,
+        prepared: prepared,
         isContinuation: true,
         continuationInstruction: true,
       );
@@ -338,6 +357,7 @@ extension AppStateGeneration on AppState {
     required ChatSession chat,
     required ServerConfig? server,
     required ChatMessage placeholder,
+    required ModeRequest? prepared,
     bool isRegeneration = false,
     bool isContinuation = false,
     bool continuationInstruction = false,
@@ -397,7 +417,11 @@ extension AppStateGeneration on AppState {
     chat.updatedAt = DateTime.now();
     notifyListeners();
 
-    final history = isContinuation
+    final history = prepared != null
+        ? (continuationInstruction
+              ? prepared.continuationFallback!
+              : prepared.history)
+        : isContinuation
         ? ContextBuilder.continuation(
             chat,
             placeholder,
@@ -652,6 +676,7 @@ extension AppStateGeneration on AppState {
         isRegeneration: isRegeneration,
         isContinuation: isContinuation,
         continuationInstruction: continuationInstruction,
+        prepared: prepared,
         allowTransportRetry: retryTransport ? false : allowTransportRetry,
         allowAuthRetry: retryAuth ? false : allowAuthRetry,
       );
@@ -768,24 +793,30 @@ extension AppStateGeneration on AppState {
       }
       placeholder = next;
       isRegeneration = true;
-      placeholder.activeVersion = 0;
-      placeholder.archiveCurrent(model: placeholder.model);
     } else if (next == null) {
       placeholder = ChatMessage(
         id: newId(),
         role: 'assistant',
         model: chat.model,
       );
-      chat.messages.add(placeholder);
     } else {
       // The next message is another user message: there is no answer to
       // regenerate in this position.
       return;
     }
 
+    final prepared = _prepareMode(chat, placeholder);
+    if (chat.mode != null && prepared == null) return;
+    if (isRegeneration) {
+      placeholder.activeVersion = 0;
+      placeholder.archiveCurrent(model: placeholder.model);
+    } else {
+      chat.messages.add(placeholder);
+    }
     placeholder.streaming = true;
     placeholder.error = null;
     await _generate(
+      prepared: prepared,
       chat: chat,
       server: server,
       placeholder: placeholder,

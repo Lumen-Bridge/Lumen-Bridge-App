@@ -2603,6 +2603,8 @@ class AppData {
     this.manualChatOrder = false,
     this.setupDone = false,
     this.backgroundGeneration = true,
+    this.chatModesEnabled = true,
+    this.disabledModes = const {},
     this.liteRtMode = LiteRtMode.cpu,
     this.autoCheckUpdates = true,
     this.skippedUpdateTag = '',
@@ -2679,6 +2681,8 @@ class AppData {
   /// Keep the process awake with a foreground service while an answer is being
   /// generated, so Android does not freeze the connection.
   bool backgroundGeneration;
+  bool chatModesEnabled;
+  Set<String> disabledModes;
   LiteRtMode liteRtMode;
 
   /// Check GitHub Releases on startup (at most once every few hours).
@@ -2732,6 +2736,8 @@ class AppData {
     if (manualChatOrder) 'manualChatOrder': true,
     'setupDone': setupDone,
     'backgroundGeneration': backgroundGeneration,
+    if (!chatModesEnabled) 'chatModesEnabled': false,
+    if (disabledModes.isNotEmpty) 'disabledModes': disabledModes.toList(),
     'liteRtMode': liteRtMode.name,
     'autoCheckUpdates': autoCheckUpdates,
     if (skippedUpdateTag.isNotEmpty) 'skippedUpdateTag': skippedUpdateTag,
@@ -2801,6 +2807,10 @@ class AppData {
     manualChatOrder: json['manualChatOrder'] as bool? ?? false,
     setupDone: json['setupDone'] as bool? ?? false,
     backgroundGeneration: json['backgroundGeneration'] as bool? ?? true,
+    chatModesEnabled: json['chatModesEnabled'] != false,
+    disabledModes: json['disabledModes'] is List
+        ? (json['disabledModes'] as List).whereType<String>().toSet()
+        : const {},
     liteRtMode: switch (json['liteRtMode']) {
       'gpu' => LiteRtMode.gpu,
       'disabled' => LiteRtMode.disabled,
