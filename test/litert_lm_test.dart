@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +29,7 @@ void main() {
   });
   tearDown(() {
     messenger.setMockMethodCallHandler(LiteRtLm.channel, null);
+    messenger.setMockMethodCallHandler(ModelStore.channel, null);
     state.dispose();
   });
 
@@ -43,36 +43,76 @@ void main() {
     );
   }
 
-  test('model import streams, deduplicates by bytes and safely removes only the model', () async {
-    final root = await Directory.systemTemp.createTemp('litert-test');
-    addTearDown(() => root.delete(recursive: true));
-    Future<LocalModel> load() => LocalModel.import(
-      'Test.litertlm',
-      Stream.fromIterable([
-        [1, 2],
-        [3],
-      ]),
-      root: root,
+  // The actual filesystem and stream tests now run in ModelStoreTest.kt.
+  test(
+    'model channel tracks only the current import and exposes no paths',
+    () async {
+      final events = <int>[];
+      final uri = Uri.parse('content://documents/model');
+      var removed = false;
+      messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        switch (call.method) {
+          case 'import':
+            expect(call.arguments['uri'], uri.toString());
+            expect(call.arguments['bytes'], 100);
+            for (final id in ['stale', call.arguments['id']]) {
+              await messenger.handlePlatformMessage(
+                ModelStore.channel.name,
+                const StandardMethodCodec().encodeMethodCall(
+                  MethodCall('progress', {'id': id, 'bytes': 45}),
+                ),
+                (_) {},
+              );
+            }
+            return model.key;
+          case 'list':
+            return [
+              {'key': model.key, 'name': model.name, 'bytes': 100},
+            ];
+          case 'remove':
+            expect(call.arguments, model.key);
+            removed = true;
+            return null;
+          default:
+            fail(call.method);
+        }
+      });
+      final key = await ModelStore.import(
+        name: 'Test.litertlm',
+        uri: uri,
+        size: 100,
+        onProgress: events.add,
+      );
+      expect(events, [45, 100]);
+      final item = (await ModelStore.installed()).single;
+      expect(item.key, key);
+      expect(item.bytes, 100);
+      final chat = state.newChat(local: item);
+      expect(jsonEncode(chat.toJson()), isNot(contains(uri.toString())));
+      await ModelStore.remove(key);
+      expect(removed, isTrue);
+      expect(state.data.chats.single, chat);
+      await expectLater(ModelStore.remove('../bad'), throwsFormatException);
+    },
+  );
+
+  test('failed import can retry without changing history', () async {
+    final chat = state.newChat(local: model);
+    chat.messages.add(ChatMessage(id: 'a', role: 'user', content: 'text'));
+    var calls = 0;
+    messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+      if (++calls == 1) throw PlatformException(code: 'space');
+      return model.key;
+    });
+    Future<String> load() => ModelStore.import(
+      name: 'Test.litertlm',
+      uri: Uri.parse('content://doc/test'),
+      size: null,
+      onProgress: (_) {},
     );
-    final item = await load();
-    expect(item.name, 'Test');
-    expect((await load()).key, item.key);
-    expect((await LocalModel.installed(root: root)).single.name, 'Test');
-    expect(await File('${root.path}/${item.key}.litertlm').readAsBytes(), [
-      1,
-      2,
-      3,
-    ]);
-    await expectLater(
-      LocalModel.import('empty.litertlm', const Stream.empty(), root: root),
-      throwsFormatException,
-    );
-    await expectLater(
-      LocalModel.import('bad.txt', const Stream.empty(), root: root),
-      throwsFormatException,
-    );
-    await item.remove(root: root);
-    expect(await root.list().toList(), isEmpty);
+    await expectLater(load(), throwsA(isA<PlatformException>()));
+    expect(await load(), model.key);
+    expect(chat.messages.single.content, 'text');
   });
 
   test('local generation works while disconnected and retains roles and visible history', () async {
@@ -144,12 +184,19 @@ void main() {
     await ready.future;
     await Future<void>.delayed(Duration.zero);
     expect(chat.messages.last.content, 'part');
+    expect(ModelStore.activeKey.value, model.key);
+    await expectLater(
+      ModelStore.remove(model.key),
+      throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'busy')),
+    );
     final second = state.newChat(local: model);
     await state.send('two');
     expect(second.messages.last.error, contains('занята'));
     state.selectChat(chat);
     state.stop();
     await sending;
+    await Future<void>.delayed(Duration.zero);
+    expect(ModelStore.activeKey.value, isNull);
     expect(chat.messages.last.content, 'part');
     expect(state.sending, isFalse);
   });

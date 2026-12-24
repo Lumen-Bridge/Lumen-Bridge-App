@@ -92,5 +92,6 @@ flutter {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 }

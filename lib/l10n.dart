@@ -549,7 +549,17 @@ class L10n {
     'LiteRT-LM доступен на Android ARM64 и x86_64':
         'LiteRT-LM requires Android ARM64 or x86_64',
     'Ошибка LiteRT-LM. Проверьте модель, длину диалога и доступную память.': 'LiteRT-LM error. Check the model, conversation length and available memory.',
-    'Выберите непустой файл .litertlm': 'Choose a non-empty .litertlm file',
+    'Файл модели повреждён. Повторите импорт.':
+        'Invalid or incomplete model file. Import it again.',
+    'Эта версия файла LiteRT-LM не поддерживается':
+        'Unsupported LiteRT-LM file version',
+    'Недостаточно оперативной памяти для модели':
+        'Not enough RAM to load this model',
+    'Недостаточно места для импорта модели':
+        'Not enough storage to import the model',
+    'Импорт модели уже выполняется': 'A model import is already in progress',
+    'Нет доступа к файлу. Выберите его заново.':
+        'File access denied. Select it again.',
     'Проверьте доступ к файлу и свободное место':
         'Check file access and free storage',
     'Удалить файл модели?': 'Delete the model file?',

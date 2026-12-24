@@ -1,9 +1,12 @@
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../format_utils.dart';
 import '../l10n_text.dart';
 import '../litert_lm.dart';
 import '../models.dart';
@@ -45,6 +48,8 @@ class _ModelsState extends State<_Models> {
   List<LocalModel> models = [];
   bool busy = false;
   String? error;
+  int? total;
+  int? copied;
 
   @override
   void initState() {
@@ -57,22 +62,49 @@ class _ModelsState extends State<_Models> {
     setState(() {
       busy = true;
       error = null;
+      total = null;
+      copied = null;
     });
     try {
       if (pick) {
-        final file = await FilePicker.pickFile();
+        final file = await FilePicker.pickFile(
+          androidOptions: const FilePickerAndroidOptions(
+            safOptions: AndroidSAFOptions(
+              copyToCache: false,
+              persistGrant: false,
+            ),
+          ),
+        );
+        if (!mounted) return;
         if (file != null) {
-          await LocalModel.import(
-            file.name,
-            file.readAsByteStream(),
-            pickerPath: file.path,
+          final size = await file.length();
+          if (!mounted) return;
+          setState(() {
+            total = size != null && size > 0 ? size : null;
+            copied = 0;
+          });
+          await ModelStore.import(
+            name: file.name,
+            uri: file.uri,
+            size: total,
+            onProgress: (bytes) {
+              if (mounted) setState(() => copied = bytes);
+            },
           );
         }
       }
-      if (remove != null) await remove.remove();
-      models = await LocalModel.installed();
-    } on FormatException {
-      error = 'Выберите непустой файл .litertlm';
+      if (remove != null) await ModelStore.remove(remove.key);
+      models = await ModelStore.installed();
+    } on PlatformException catch (e) {
+      error = switch (e.code) {
+        'space' => 'Недостаточно места для импорта модели',
+        'busy' => 'Локальная модель занята',
+        'importBusy' => 'Импорт модели уже выполняется',
+        'invalid' => 'Файл модели повреждён. Повторите импорт.',
+        'version' => 'Эта версия файла LiteRT-LM не поддерживается',
+        'access' => 'Нет доступа к файлу. Выберите его заново.',
+        _ => 'Проверьте доступ к файлу и свободное место',
+      };
     } catch (_) {
       error = 'Проверьте доступ к файлу и свободное место';
     } finally {
@@ -106,6 +138,9 @@ class _ModelsState extends State<_Models> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fraction = total == null || copied == null
+        ? null
+        : (copied! / total!).clamp(0.0, 1.0);
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -123,20 +158,40 @@ class _ModelsState extends State<_Models> {
               'Выберите модель или импортируйте доверенный файл .litertlm. Файл останется на устройстве. Синхронизация чатов работает по вашим настройкам.',
             ),
             const SizedBox(height: 16),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) ...[
+              LinearProgressIndicator(value: fraction),
+              if (copied != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    fraction == null
+                        ? formatSize(copied)
+                        : '${(fraction * 100).floor()}% · ${formatSize(copied)} / ${formatSize(total)}',
+                  ),
+                ),
+            ],
             if (error != null)
               Text(error!, style: TextStyle(color: theme.colorScheme.error)),
             for (final model in models)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.memory_rounded),
-                  title: Text(model.name),
-                  subtitle: Text(model.key.substring(0, 12)),
-                  onTap: busy ? null : () => Navigator.pop(context, model),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: L10n.t('Удалить'),
-                    onPressed: busy ? null : () => _delete(model),
+              ValueListenableBuilder<String?>(
+                valueListenable: ModelStore.activeKey,
+                builder: (_, key, _) => Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.memory_rounded),
+                    title: Text(model.name),
+                    subtitle: Text(
+                      key == model.key
+                          ? 'Локальная модель занята'
+                          : '${formatSize(model.bytes)} · ${model.key.substring(0, 12)}',
+                    ),
+                    onTap: busy ? null : () => Navigator.pop(context, model),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: L10n.t('Удалить'),
+                      onPressed: busy || key == model.key
+                          ? null
+                          : () => _delete(model),
+                    ),
                   ),
                 ),
               ),
