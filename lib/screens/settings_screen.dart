@@ -179,7 +179,9 @@ class _SettingsBody extends StatelessWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
+        constraints: BoxConstraints(
+          maxWidth: section == _Section.appearance ? 680 : 760,
+        ),
         child: ListView(
           key: PageStorageKey(section),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
@@ -515,6 +517,7 @@ class _SettingsBody extends StatelessWidget {
                   },
                 ),
               ),
+              const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -547,7 +550,7 @@ class _SettingsBody extends StatelessWidget {
                         value: state.data.themeMode,
                         onChanged: state.setThemeMode,
                       ),
-                      const SizedBox(height: 22),
+                      const Divider(height: 32),
                       Text(
                         'Шрифт интерфейса',
                         style: Theme.of(context).textTheme.titleSmall,
@@ -582,11 +585,13 @@ class _SettingsBody extends StatelessWidget {
                       const SizedBox(height: 18),
                       Row(
                         children: [
-                          Text(
-                            'Размер текста',
-                            style: Theme.of(context).textTheme.titleSmall,
+                          Expanded(
+                            child: Text(
+                              'Размер текста',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Text(
                             '${(state.data.fontScale * 100).round()}%',
                             style: TextStyle(

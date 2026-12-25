@@ -220,6 +220,9 @@ class ChatViewportState extends State<ChatViewport> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Let short desktop conversations sit next to the composer.
+    final shortDesktop =
+        MediaQuery.sizeOf(context).width >= 840 && widget.itemCount <= 6;
     return Stack(
       children: [
         Positioned.fill(
@@ -232,11 +235,15 @@ class ChatViewportState extends State<ChatViewport> {
                 }
                 return false;
               },
-              child: ListView.builder(
-                controller: _controller,
-                padding: widget.padding,
-                itemCount: widget.itemCount,
-                itemBuilder: widget.itemBuilder,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ListView.builder(
+                  shrinkWrap: shortDesktop,
+                  controller: _controller,
+                  padding: widget.padding,
+                  itemCount: widget.itemCount,
+                  itemBuilder: widget.itemBuilder,
+                ),
               ),
             ),
           ),

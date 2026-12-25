@@ -525,7 +525,7 @@ class _UserMessageMenu extends StatelessWidget {
     if (items.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<String>(
       tooltip: L10n.t('Действия'),
-      icon: const Icon(Icons.more_horiz_rounded, size: 19),
+      icon: const Icon(Icons.more_horiz_rounded, size: 22),
       onSelected: (value) {
         if (value == 'edit') onEdit?.call();
         if (value == 'branch') onCreateBranch?.call();
@@ -608,7 +608,7 @@ class _MessageMenu extends StatelessWidget {
 
     return PopupMenuButton<String>(
       tooltip: L10n.t('Действия'),
-      icon: const Icon(Icons.more_horiz_rounded, size: 19),
+      icon: const Icon(Icons.more_horiz_rounded, size: 22),
       onSelected: (value) {
         switch (value) {
           case 'resume':
@@ -799,14 +799,14 @@ class _BubbleAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: onPressed,
-      icon: Icon(icon, size: 18),
+      icon: Icon(icon, size: 21),
       tooltip: tooltip,
       visualDensity: VisualDensity.standard,
       padding: const EdgeInsets.all(8),
       constraints: BoxConstraints.tight(
         MediaQuery.sizeOf(context).width < LumenStyle.phone
             ? LumenStyle.touch
-            : const Size.square(36),
+            : const Size.square(44),
       ),
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );

@@ -29,7 +29,9 @@ class _AppearanceEditorState extends State<AppearanceEditor> {
         if (!wide && size.height < 600) preview,
         _heading('Акцент приложения'),
         Wrap(
-          alignment: WrapAlignment.spaceBetween,
+          alignment: size.width < 380
+              ? WrapAlignment.center
+              : WrapAlignment.spaceBetween,
           runSpacing: 4,
           children: [
             for (final color in ChatAccent.values)
@@ -111,19 +113,6 @@ class _AppearanceEditorState extends State<AppearanceEditor> {
           (v) => draft.copyWith(lineHeight: v),
           display: draft.lineHeight.toStringAsFixed(1),
         ),
-        _slider(
-          'Максимальная ширина чата',
-          draft.width,
-          600,
-          1200,
-          12,
-          (v) => draft.copyWith(width: v),
-        ),
-        Text(
-          'На узком экране чат занимает доступную ширину.',
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 12),
         const Divider(),
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
@@ -136,6 +125,19 @@ class _AppearanceEditorState extends State<AppearanceEditor> {
           title: const Text('Время у ответов'),
           value: draft.time,
           onChanged: (v) => update(draft.copyWith(time: v)),
+        ),
+        const Divider(),
+        _slider(
+          'Максимальная ширина чата',
+          draft.width,
+          600,
+          1200,
+          12,
+          (v) => draft.copyWith(width: v),
+        ),
+        Text(
+          'На узком экране чат занимает доступную ширину.',
+          style: theme.textTheme.bodySmall,
         ),
       ],
     );
@@ -187,6 +189,7 @@ class _AppearanceEditorState extends State<AppearanceEditor> {
                                   ),
                                   child: SingleChildScrollView(child: preview),
                                 ),
+                              const Divider(height: 1),
                               Expanded(child: fields),
                             ],
                           ),

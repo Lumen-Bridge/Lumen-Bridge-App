@@ -1103,6 +1103,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             titleSpacing: small ? 0 : 16,
             toolbarHeight:
                 (compact ? 60.0 : 68.0) +
+                (small && chat != null
+                    ? MediaQuery.textScalerOf(context).scale(18)
+                    : 0) +
                 (MediaQuery.textScalerOf(context).scale(30) - 30).clamp(0, 60),
             shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
             title: chat == null
@@ -1138,9 +1141,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       Tooltip(
-                        message: game != null
-                            ? L10n.t('Настроить сцену')
-                            : '${L10n.t('Переименовать')} · ${chat.title}',
+                        message: [
+                          if (modeTitle.isNotEmpty) modeTitle,
+                          source,
+                          chat.title,
+                          game != null
+                              ? L10n.t('Настроить сцену')
+                              : L10n.t('Переименовать'),
+                        ].join(' · '),
                         child: InkWell(
                           onTap: game != null
                               ? () => showModePanel(context, chat)
@@ -1227,6 +1235,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ],
                 )
               else ...[
+                if (showModes && chat != null)
+                  const VerticalDivider(indent: 20, endIndent: 20, width: 16),
                 if (chatServer?.isColibri == true)
                   IconButton(
                     onPressed: () =>

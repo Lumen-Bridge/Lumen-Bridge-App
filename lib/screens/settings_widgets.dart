@@ -150,7 +150,9 @@ class _FontOption extends StatelessWidget {
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
-            width: 94,
+            constraints: BoxConstraints(
+              minWidth: MediaQuery.textScalerOf(context).scale(74) + 20,
+            ),
             padding: const EdgeInsets.fromLTRB(8, 10, 8, 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
@@ -211,6 +213,9 @@ class _CustomFontTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final hasFont = name.isNotEmpty;
+    final narrow =
+        MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(14) > 16;
     return Material(
       color: selected
           ? scheme.primary.withValues(alpha: 0.08)
@@ -246,7 +251,7 @@ class _CustomFontTile extends StatelessWidget {
                   children: [
                     Text(
                       hasFont ? name : 'Свой TTF-шрифт',
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
@@ -283,7 +288,13 @@ class _CustomFontTile extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                   visualDensity: VisualDensity.compact,
                 ),
-              ] else
+              ] else if (narrow)
+                IconButton(
+                  onPressed: onImport,
+                  tooltip: L10n.t('Импорт'),
+                  icon: const Icon(Icons.upload_file_rounded),
+                )
+              else
                 TextButton.icon(
                   onPressed: onImport,
                   icon: const Icon(Icons.upload_file_rounded, size: 18),

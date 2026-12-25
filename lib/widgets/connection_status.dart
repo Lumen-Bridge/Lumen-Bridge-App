@@ -31,14 +31,19 @@ class ConnectionStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final label = [
+    final twoLines =
+        title?.isNotEmpty == true &&
+        MediaQuery.sizeOf(context).width < LumenStyle.phone;
+    final status = [
       if (checking)
         L10n.t('Проверка соединения')
       else if (offline)
         L10n.t('Нет связи с сервером'),
       source,
-      if (title?.isNotEmpty == true) title!,
     ].join(' · ');
+    final label = twoLines
+        ? '$status\n$title'
+        : [status, if (title?.isNotEmpty == true) title!].join(' · ');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -63,7 +68,7 @@ class ConnectionStatus extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            maxLines: 1,
+            maxLines: twoLines ? 2 : 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),

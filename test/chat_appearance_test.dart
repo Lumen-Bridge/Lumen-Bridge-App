@@ -23,6 +23,55 @@ const custom = ChatAppearance(
 );
 
 void main() {
+  testWidgets(
+    'large text on a narrow phone keeps font names intact and editor controls reachable',
+    (tester) async {
+      final state = AppState();
+      addTearDown(state.dispose);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: state,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.dark),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(1.3)),
+              child: child!,
+            ),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Интерфейс'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.text('Системный').first).height, lessThan(28));
+      await tester.tap(find.text('Стиль чата'));
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Логотип рядом с именем',
+        'Время у ответов',
+        'Максимальная ширина чата',
+      ]) {
+        final target = find.text(label);
+        await tester.dragUntilVisible(
+          target,
+          find.byType(ListView).last,
+          const Offset(0, -120),
+        );
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getBottomLeft(target).dy,
+          lessThan(tester.getTopLeft(find.text('Применить')).dy),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('appearance survives storage and optional profile transfer', () {
     final data = AppData(chatAppearance: custom);
     expect(

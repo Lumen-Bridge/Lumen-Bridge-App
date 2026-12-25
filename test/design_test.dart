@@ -233,7 +233,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('PC · Relay · Test chat'), findsOneWidget);
+    expect(find.text('PC · Relay\nTest chat'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(AppBar),
