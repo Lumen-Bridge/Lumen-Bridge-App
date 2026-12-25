@@ -128,7 +128,6 @@ class MessageBubble extends StatelessWidget {
   }
 
   Widget _buildUser(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final compact = AppDensity.isCompact(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -141,10 +140,7 @@ class MessageBubble extends StatelessWidget {
               horizontal: 16,
               vertical: compact ? 8 : 11,
             ),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              borderRadius: LumenStyle.panel,
-            ),
+            decoration: LumenStyle.bubble(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -426,8 +422,10 @@ class _AssistantHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 7),
       child: Row(
         children: [
-          const BridgeMark(width: 30),
-          const SizedBox(width: 8),
+          if (LumenStyle.appearance(context).logo) ...[
+            const BridgeMark(width: 30),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: Text(
               character ?? (model.isEmpty ? 'LM Studio' : model),
@@ -440,15 +438,17 @@ class _AssistantHeader extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            _formatClock(message.displayCreatedAt),
-            style: TextStyle(
-              fontSize: 10.5,
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
-              fontFeatures: const [FontFeature.tabularFigures()],
+          if (LumenStyle.appearance(context).time) ...[
+            const SizedBox(width: 8),
+            Text(
+              _formatClock(message.displayCreatedAt),
+              style: TextStyle(
+                fontSize: 10.5,
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

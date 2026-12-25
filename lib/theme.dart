@@ -63,16 +63,53 @@ const Color _seed = Color(0xFF27B5A4);
 abstract final class LumenStyle {
   static const phone = 520.0;
   static const desktop = 960.0;
-  static const readingWidth = 800.0;
+  static ChatAppearance appearance(BuildContext context) =>
+      Theme.of(context).extension<ChatTheme>()?.settings ??
+      const ChatAppearance();
+
+  static BoxDecoration bubble(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final style = appearance(context);
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(style.radius),
+      color: switch (style.bubble) {
+        BubbleStyle.neutral => colors.surfaceContainerHighest,
+        BubbleStyle.tinted => Color.alphaBlend(
+          colors.primary.withValues(alpha: .14),
+          colors.surface,
+        ),
+        BubbleStyle.outline => Colors.transparent,
+      },
+      border: style.bubble == BubbleStyle.outline
+          ? Border.all(color: colors.primary.withValues(alpha: .65))
+          : null,
+    );
+  }
+
   static const control = BorderRadius.all(Radius.circular(12));
   static const panel = BorderRadius.all(Radius.circular(18));
   static const touch = Size.square(48);
   static TextStyle message(BuildContext context) =>
       Theme.of(context).textTheme.bodyLarge!.copyWith(
-        fontSize: AppDensity.isCompact(context) ? 15 : 16,
-        height: 1.5,
+        fontSize:
+            (AppDensity.isCompact(context) ? 15 : 16) +
+            appearance(context).textOffset,
+        height: appearance(context).lineHeight,
         color: Theme.of(context).colorScheme.onSurface,
       );
+}
+
+class ChatTheme extends ThemeExtension<ChatTheme> {
+  const ChatTheme(this.settings);
+  final ChatAppearance settings;
+
+  @override
+  ChatTheme copyWith({ChatAppearance? settings}) =>
+      ChatTheme(settings ?? this.settings);
+
+  @override
+  ChatTheme lerp(ChatTheme? other, double t) =>
+      other == null || t < .5 ? this : other;
 }
 
 /// Compactness flags shared by widgets that cannot rely on [VisualDensity]
@@ -214,11 +251,26 @@ TextTheme _textTheme(Brightness brightness, String? fontFamily) {
 ThemeData buildTheme(
   Brightness brightness, {
   String? fontFamily,
+  ChatAppearance appearance = const ChatAppearance(),
   UiDensity density = UiDensity.normal,
 }) {
   final isDark = brightness == Brightness.dark;
   final compact = density == UiDensity.compact;
-  final scheme = isDark ? _darkScheme() : _lightScheme();
+  var scheme = isDark ? _darkScheme() : _lightScheme();
+  if (appearance.accent != ChatAccent.mint) {
+    final accent = ColorScheme.fromSeed(
+      seedColor: Color(appearance.accent.seed),
+      brightness: brightness,
+    );
+    scheme = scheme.copyWith(
+      primary: accent.primary,
+      onPrimary: accent.onPrimary,
+      primaryContainer: accent.primaryContainer,
+      onPrimaryContainer: accent.onPrimaryContainer,
+      inversePrimary: accent.inversePrimary,
+      surfaceTint: accent.surfaceTint,
+    );
+  }
   final textTheme = _textTheme(brightness, fontFamily);
   final background = isDark ? scheme.surface : const Color(0xFFFAFBFC);
   final outline = scheme.outlineVariant.withValues(alpha: 0.7);
@@ -243,6 +295,7 @@ ThemeData buildTheme(
         code: isDark ? const Color(0xFF0D1117) : const Color(0xFFF4F6FA),
         sidebar: isDark ? const Color(0xFF0D1016) : const Color(0xFFF5F7FB),
       ),
+      ChatTheme(appearance),
       AppDensity(compact: compact),
     ],
     appBarTheme: AppBarTheme(

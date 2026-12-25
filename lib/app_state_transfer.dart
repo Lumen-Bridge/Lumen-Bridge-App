@@ -989,6 +989,7 @@ extension AppStateTransfer on AppState {
         data.appLanguage = profile.appLanguage;
         data.fontFamily = profile.fontFamily;
         data.fontScale = profile.fontScale;
+        data.chatAppearance = profile.chatAppearance ?? data.chatAppearance;
         data.uiDensity = profile.uiDensity;
         _applyLanguage();
       }

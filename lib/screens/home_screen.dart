@@ -1269,8 +1269,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? const SizedBox.shrink()
         : Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: LumenStyle.readingWidth,
+              constraints: BoxConstraints(
+                maxWidth: LumenStyle.appearance(context).width,
               ),
               child: Column(
                 children: [

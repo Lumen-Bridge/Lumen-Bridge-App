@@ -14,6 +14,7 @@ class AppProfile {
     required this.appLanguage,
     required this.fontFamily,
     required this.fontScale,
+    this.chatAppearance,
     this.uiDensity = UiDensity.normal,
     required this.defaultTemperature,
     required this.defaultTopP,
@@ -34,6 +35,7 @@ class AppProfile {
   final AppLanguage appLanguage;
   final AppFontFamily fontFamily;
   final double fontScale;
+  final ChatAppearance? chatAppearance;
   final UiDensity uiDensity;
   final double defaultTemperature;
   final double defaultTopP;
@@ -71,6 +73,7 @@ class AppProfile {
           ? AppFontFamily.system
           : data.fontFamily,
       fontScale: data.fontScale,
+      chatAppearance: data.chatAppearance,
       uiDensity: data.uiDensity,
       defaultTemperature: data.defaultTemperature,
       defaultTopP: data.defaultTopP,
@@ -99,6 +102,7 @@ class AppProfile {
       'appLanguage': appLanguage.name,
       'fontFamily': fontFamily.name,
       'fontScale': fontScale,
+      if (chatAppearance != null) 'chatAppearance': chatAppearance!.toJson(),
       'uiDensity': uiDensity.name,
       'defaultTemperature': defaultTemperature,
       'defaultTopP': defaultTopP,
@@ -186,6 +190,9 @@ class AppProfile {
           ((settings['fontScale'] as num?)?.toDouble() ?? defaults.fontScale)
               .clamp(0.85, 1.3)
               .toDouble(),
+      chatAppearance: settings['chatAppearance'] is Map
+          ? ChatAppearance.fromJson(settings['chatAppearance'])
+          : null,
       uiDensity: _enumByName(
         UiDensity.values,
         settings['uiDensity'],

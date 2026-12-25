@@ -239,6 +239,9 @@ extension AppStateSettings on AppState {
 
   void setFontScale(double scale) => _settings.setFontScale(scale);
 
+  void setChatAppearance(ChatAppearance value) =>
+      _settings.setChatAppearance(value);
+
   void setUiDensity(UiDensity density) => _settings.setUiDensity(density);
 
   void setSidebarWidth(double width) => _settings.setSidebarWidth(width);

@@ -3,9 +3,12 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'chat_appearance.dart';
 import 'modes/chat_mode.dart';
 import 'modes/json_mode.dart';
 import 'modes/rp/roleplay.dart';
+
+export 'chat_appearance.dart';
 
 final Random _idRandom = Random.secure();
 String newId() =>
@@ -2619,6 +2622,7 @@ class AppData {
     this.customFontName = '',
     this.customFontFamily = '',
     this.customFontFile = '',
+    this.chatAppearance = const ChatAppearance(),
     this.uiDensity = UiDensity.normal,
     this.sidebarWidth = 320,
     this.sidebarCollapsed = false,
@@ -2653,6 +2657,7 @@ class AppData {
     AppFontFamily.manrope => 'Manrope',
     AppFontFamily.custom => customFontFamily.isEmpty ? null : customFontFamily,
   };
+  ChatAppearance chatAppearance;
   UiDensity uiDensity;
 
   /// Desktop chat-list width in logical pixels. Persisted so the window keeps
@@ -2761,6 +2766,7 @@ class AppData {
     'customFontName': customFontName,
     'customFontFamily': customFontFamily,
     'customFontFile': customFontFile,
+    'chatAppearance': chatAppearance.toJson(),
     'uiDensity': uiDensity.name,
     'sidebarWidth': sidebarWidth,
     'sidebarCollapsed': sidebarCollapsed,
@@ -2853,6 +2859,7 @@ class AppData {
     customFontName: json['customFontName'] as String? ?? '',
     customFontFamily: json['customFontFamily'] as String? ?? '',
     customFontFile: json['customFontFile'] as String? ?? '',
+    chatAppearance: ChatAppearance.fromJson(json['chatAppearance']),
     uiDensity: UiDensity.values.firstWhere(
       (density) => density.name == json['uiDensity'],
       orElse: () => UiDensity.normal,

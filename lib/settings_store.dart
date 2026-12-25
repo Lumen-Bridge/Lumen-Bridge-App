@@ -75,6 +75,11 @@ class SettingsStore {
     _saveAndNotify();
   }
 
+  void setChatAppearance(ChatAppearance value) {
+    data.chatAppearance = value;
+    _saveAndNotify();
+  }
+
   void setUiDensity(UiDensity density) {
     data.uiDensity = density;
     _saveAndNotify();

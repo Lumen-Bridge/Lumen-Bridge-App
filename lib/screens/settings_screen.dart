@@ -13,6 +13,7 @@ import '../modes/mode_registry.dart';
 import '../modes/rp/library.dart';
 import '../server_share.dart';
 import '../theme.dart';
+import '../widgets/appearance_editor.dart';
 import '../widgets/colibri_panel.dart';
 import '../widgets/local_models.dart';
 import '../widgets/model_picker.dart';
@@ -493,6 +494,27 @@ class _SettingsBody extends StatelessWidget {
             ],
             _Section.appearance => <Widget>[
               const _SectionHeader(title: 'Оформление'),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text('Стиль чата'),
+                  subtitle: const Text('Акцент, сообщения и ширина чата'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final value = await Navigator.push<ChatAppearance>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => AppearanceEditor(
+                          initial: state.data.chatAppearance,
+                        ),
+                      ),
+                    );
+                    if (context.mounted && value != null) {
+                      state.setChatAppearance(value);
+                    }
+                  },
+                ),
+              ),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

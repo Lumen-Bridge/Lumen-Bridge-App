@@ -56,6 +56,9 @@ class LmChatApp extends StatelessWidget {
     final fontScale = context.select<AppState, double>(
       (state) => state.data.fontScale,
     );
+    final appearance = context.select<AppState, ChatAppearance>(
+      (s) => s.data.chatAppearance,
+    );
     final uiDensity = context.select<AppState, UiDensity>(
       (state) => state.data.uiDensity,
     );
@@ -66,11 +69,13 @@ class LmChatApp extends StatelessWidget {
       theme: buildTheme(
         Brightness.light,
         fontFamily: fontFamily,
+        appearance: appearance,
         density: uiDensity,
       ),
       darkTheme: buildTheme(
         Brightness.dark,
         fontFamily: fontFamily,
+        appearance: appearance,
         density: uiDensity,
       ),
       themeMode: switch (appTheme) {
