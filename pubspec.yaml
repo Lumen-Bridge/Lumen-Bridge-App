@@ -88,6 +88,7 @@ flutter:
         - asset: assets/fonts/JetBrainsMono.ttf
 
   assets:
+    - docs/modes/pack/
     - assets/fonts/OFL-Inter.txt
     - assets/fonts/OFL-Manrope.txt
     - assets/fonts/OFL-JetBrainsMono.txt

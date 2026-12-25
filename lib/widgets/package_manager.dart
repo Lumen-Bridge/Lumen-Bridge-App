@@ -2,10 +2,16 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../app_state.dart';
 import '../l10n.dart';
+import '../models.dart' show newId;
 import '../modes/json_mode.dart';
+import '../modes/mode_catalog.dart';
+
+part 'package_catalog.dart';
+part 'package_editor.dart';
 
 void _error(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
@@ -90,6 +96,46 @@ Future<void> reviewPackage(
   }
 }
 
+Future<void> _export(
+  BuildContext context,
+  AppState state,
+  JsonMode mode,
+) async {
+  final file = await state.exportPackage(mode);
+  if (file == null && context.mounted) _error(context, 'Ошибка экспорта');
+}
+
+Future<void> _remove(
+  BuildContext context,
+  AppState state,
+  JsonMode mode,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(mode.id),
+      content: Text(
+        L10n.t(
+          'Удалить все версии режима? Чаты останутся доступны для чтения и экспорта.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(L10n.t('Отмена')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(L10n.t('Удалить')),
+        ),
+      ],
+    ),
+  );
+  if (context.mounted && confirmed == true && !state.removePackage(mode)) {
+    _error(context, 'Не удалось изменить режим');
+  }
+}
+
 class PackageManager extends StatelessWidget {
   const PackageManager({super.key, required this.state});
   final AppState state;
@@ -116,36 +162,22 @@ class PackageManager extends StatelessWidget {
     }
   }
 
-  Future<void> _remove(BuildContext context, JsonMode mode) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(mode.id),
-        content: Text(
-          L10n.t(
-            'Удалить все версии режима? Чаты останутся доступны для чтения и экспорта.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(L10n.t('Отмена')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(L10n.t('Удалить')),
-          ),
-        ],
-      ),
-    );
-    if (context.mounted && confirmed == true && !state.removePackage(mode)) {
-      _error(context, 'Не удалось изменить режим');
-    }
-  }
-
   @override
   Widget build(BuildContext context) => Column(
     children: [
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.grid_view_rounded),
+          title: Text(L10n.t('Каталог плагинов')),
+          subtitle: Text(L10n.t('Установка, обновление и удаление')),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PackageCatalog(state: state),
+            ),
+          ),
+        ),
+      ),
       Card(
         child: ListTile(
           leading: const Icon(Icons.extension_outlined),
@@ -172,17 +204,12 @@ class PackageManager extends StatelessWidget {
                   IconButton(
                     tooltip: L10n.t('Экспорт'),
                     icon: const Icon(Icons.ios_share),
-                    onPressed: () async {
-                      final file = await state.exportPackage(mode);
-                      if (file == null && context.mounted) {
-                        _error(context, 'Ошибка экспорта');
-                      }
-                    },
+                    onPressed: () => _export(context, state, mode),
                   ),
                   IconButton(
                     tooltip: L10n.t('Удалить'),
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _remove(context, mode),
+                    onPressed: () => _remove(context, state, mode),
                   ),
                 ],
               ),
