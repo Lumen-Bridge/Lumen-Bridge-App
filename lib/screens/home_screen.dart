@@ -31,6 +31,7 @@ import '../widgets/mode_panel.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/model_settings_sheet.dart';
 import '../widgets/params_sheet.dart';
+import '../widgets/text_input_dialog.dart';
 import '../widgets/update_banner.dart';
 import '../widgets/version_sheet.dart';
 import 'settings_screen.dart';
@@ -726,30 +727,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _rename(ChatSession chat) async {
-    final controller = TextEditingController(text: chat.title);
-    final title = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Название чата'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: L10n.t('Название')),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
+    final title = await showTextInputDialog(
+      context,
+      title: 'Название чата',
+      initialValue: chat.title,
+      submitOnEnter: true,
+      decoration: InputDecoration(labelText: L10n.t('Название')),
     );
-    controller.dispose();
     if (title != null && mounted) {
       context.read<AppState>().renameChat(chat, title);
     }
@@ -1331,6 +1315,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       reasoning:
                                           last?.displayReasoning.length ?? 0,
                                       activeVersion: last?.activeVersion,
+                                      versions: last?.versionCount,
                                       editedAt: last
                                           ?.editedAt
                                           ?.millisecondsSinceEpoch,
@@ -1390,9 +1375,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                   (nextIsAnswer &&
                                                       index + 1 ==
                                                           lastMessageIndex));
-                                          return RepaintBoundary(
+                                          // Older rows can change without altering the last message.
+                                          return Selector<AppState, Object>(
                                             key: ValueKey(message.id),
-                                            child: MessageBubble(
+                                            selector: (_, _) => (
+                                              message.activeVersion,
+                                              message.versionCount,
+                                              message.displayContent,
+                                              message.displayEditedAt,
+                                            ),
+                                            builder: (_, _, _) => MessageBubble(
                                               blockImages:
                                                   chat.mode != null &&
                                                   !chat.mode!.id.startsWith(

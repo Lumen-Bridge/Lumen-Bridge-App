@@ -24,6 +24,58 @@ AppState _stateWithChat() {
 }
 
 void main() {
+  testWidgets('rename a chat, cancel, save and submit with enter', (
+    tester,
+  ) async {
+    final state = _stateWithChat();
+    addTearDown(state.dispose);
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final action in ['Отмена', 'Сохранить', 'Enter']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byIcon(Icons.more_horiz_rounded),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Переименовать'));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        state.activeChat!.title,
+      );
+      await tester.enterText(field, 'Title $action');
+      if (action == 'Enter') {
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+      } else {
+        await tester.tap(find.text(action));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        state.activeChat!.title,
+        action == 'Отмена' ? 'Test chat' : 'Title $action',
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
   testWidgets('chat parameters sheet keeps copy and clear actions', (
     tester,
   ) async {

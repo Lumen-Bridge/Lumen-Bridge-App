@@ -17,6 +17,12 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v3.0.0-beta.2
+
+- Fixed errors when closing chat rename and sync input dialogs.
+- Refreshed earlier answers on version changes and restored the version controls after instant retries of the same length.
+- Allowed the paired devices heading to wrap at large text sizes.
+
 ## v3.0.0-beta.1
 
 - Redesigned chat, history and settings with live appearance previews.

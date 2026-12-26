@@ -12,6 +12,7 @@ import '../sync/relay_sync.dart';
 import '../sync/service.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/relay_account_dialog.dart';
+import '../widgets/text_input_dialog.dart';
 
 class SyncScreen extends StatefulWidget {
   const SyncScreen({super.key});
@@ -46,31 +47,12 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   Future<void> _setName() async {
-    final controller = TextEditingController(text: _sync.deviceName);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Имя устройства'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Как показывать в списке',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(L10n.t('Отмена')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: Text(L10n.t('Сохранить')),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
+    final name = (await showTextInputDialog(
+      context,
+      title: 'Имя устройства',
+      initialValue: _sync.deviceName,
+      decoration: const InputDecoration(labelText: 'Как показывать в списке'),
+    ))?.trim();
     if (!mounted) return;
     if (name == null || name.isEmpty) return;
     await _sync.setDeviceName(name);
@@ -163,33 +145,18 @@ class _SyncScreenState extends State<SyncScreen> {
     }
   }
 
-  Future<String?> _askAddress() {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Добавить по адресу'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'IP:порт',
-            hintText: '192.168.1.5:53421',
-            helperText: 'Адрес показан на втором устройстве',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(L10n.t('Отмена')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: Text(L10n.t('Подключиться')),
-          ),
-        ],
+  Future<String?> _askAddress() async {
+    final address = await showTextInputDialog(
+      context,
+      title: 'Добавить по адресу',
+      confirmLabel: 'Подключиться',
+      decoration: const InputDecoration(
+        labelText: 'IP:порт',
+        hintText: '192.168.1.5:53421',
+        helperText: 'Адрес показан на втором устройстве',
       ),
-    ).whenComplete(controller.dispose);
+    );
+    return address?.trim();
   }
 
   Future<void> _syncNow() async {
@@ -990,33 +957,14 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   Future<void> _restoreKey() async {
-    final controller = TextEditingController();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ввести ключ'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'Вставьте ключ восстановления',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Сохранить'),
-          ),
-        ],
+    final value = await showTextInputDialog(
+      context,
+      title: 'Ввести ключ',
+      multiline: true,
+      decoration: const InputDecoration(
+        hintText: 'Вставьте ключ восстановления',
       ),
     );
-    controller.dispose();
     if (!mounted) return;
     if (value == null || value.trim().isEmpty) return;
     setState(() => _busy = true);
@@ -1289,8 +1237,13 @@ class _CardHeader extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: scheme.primary),
           const SizedBox(width: 8),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          const Spacer(),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 8),
           if (trailing != null)
             Text(trailing!, style: TextStyle(color: scheme.onSurfaceVariant)),
         ],
