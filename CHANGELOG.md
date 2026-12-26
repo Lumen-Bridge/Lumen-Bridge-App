@@ -17,6 +17,12 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v3.0.0
+
+- Released the redesigned chat, history, settings and appearance controls for Android, Windows and Linux.
+- Added on-device LiteRT-LM generation on Android, roleplay, a plugin catalog and a custom mode editor.
+- Included the history migration, sync fixes and message version fixes from both betas. Back up data before upgrading because 2.5.0-SR2 cannot read schema 20.
+
 ## v3.0.0-beta.2
 
 - Fixed errors when closing chat rename and sync input dialogs.
