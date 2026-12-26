@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 19,
+  "servers": [
+    {
+      "id": "desktop",
+      "name": "Desktop",
+      "baseUrl": "https://example.org",
+      "relayE2e": true,
+      "connectionMode": "mixed"
+    }
+  ],
+  "chats": [
+    {
+      "id": "legacy",
+      "title": "История",
+      "serverId": "desktop",
+      "model": "test",
+      "messages": [
+        {
+          "id": "q",
+          "role": "user",
+          "content": "Вопрос",
+          "attachments": [
+            {
+              "id": "file",
+              "mimeType": "image/png",
+              "data": "AQID"
+            }
+          ],
+          "createdAt": "2025-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "a",
+          "role": "assistant",
+          "content": "Второй",
+          "createdAt": "2025-01-01T00:00:00.000Z",
+          "versions": [
+            {
+              "id": "Первый",
+              "content": "Первый",
+              "createdAt": "2025-01-01T00:00:00.000Z"
+            },
+            {
+              "id": "Второй",
+              "content": "Второй",
+              "createdAt": "2025-01-01T00:00:00.000Z"
+            }
+          ],
+          "activeVersion": 1
+        }
+      ],
+      "temperature": 0.4,
+      "topP": 0.95,
+      "maxTokens": -1,
+      "systemPrompt": "",
+      "launch": {
+        "loadOnDemand": true,
+        "physicalBatchSize": 512,
+        "maxConcurrentPredictions": 4
+      },
+      "pinned": true,
+      "createdAt": "2025-01-01T00:00:00.000Z",
+      "updatedAt": "2025-01-01T00:00:00.000Z"
+    }
+  ],
+  "promptTemplates": [],
+  "activeServerId": "desktop",
+  "defaultTemperature": 0.7,
+  "defaultTopP": 0.95,
+  "defaultTopK": 42,
+  "defaultMaxTokens": -1,
+  "defaultSystemPrompt": "Отвечай кратко",
+  "defaultLaunch": {
+    "loadOnDemand": true,
+    "flashAttention": true,
+    "offloadKvCache": true,
+    "evalBatchSize": 2048,
+    "physicalBatchSize": 512,
+    "maxConcurrentPredictions": 4
+  },
+  "setupDone": true,
+  "backgroundGeneration": true,
+  "autoCheckUpdates": true,
+  "themeMode": "dark",
+  "appLanguage": "ru",
+  "fontFamily": "system",
+  "fontScale": 1.1,
+  "customFontName": "",
+  "customFontFamily": "",
+  "customFontFile": "",
+  "uiDensity": "normal",
+  "sidebarWidth": 320.0,
+  "sidebarCollapsed": true
+}

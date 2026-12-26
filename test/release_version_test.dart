@@ -2,6 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/release_version.dart';
 
 void main() {
+  test('beta versions sort numerically below stable and stay off the stable channel', () {
+    final beta = ReleaseTag.tryParse('v3.0.0-beta.1+5023')!;
+    expect(beta.tag, 'v3.0.0-beta.1');
+    expect(beta.isPreRelease, isTrue);
+    expect(ReleaseTag.tryParse('2.5.0-SR2')! < beta, isTrue);
+    expect(beta < ReleaseTag.tryParse('3.0.0')!, isTrue);
+    expect(
+      ReleaseTag.tryParse('3.0.0-beta.10')! >
+          ReleaseTag.tryParse('3.0.0-beta.2')!,
+      isTrue,
+    );
+    for (final invalid in ['3.0.0-beta.0', '3.0.0-beta.01', '3.0.0-beta']) {
+      expect(ReleaseTag.tryParse(invalid), isNull);
+    }
+  });
+
   test('parses the base version', () {
     final tag = ReleaseTag.tryParse('v0.1.1')!;
 

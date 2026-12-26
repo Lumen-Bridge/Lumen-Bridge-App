@@ -3,7 +3,7 @@
 
 Release tag format:
 
-    v<base>-<type><area><number>
+    v<base>-<type><area><number> or v<base>-beta.<number>
 
     base      X.Y.Z
     type      T  technical
@@ -53,7 +53,8 @@ BASE_PATTERN = r"(\d+)\.(\d+)\.(\d+)"
 TAG_RE = re.compile(
     rf"^[vV]?{BASE_PATTERN}(?:-([TSHPF])([CRLB])(\d+)|-([rcWw])(\d+))?(?:\+\S+)?$"
 )
-CHANNEL_RANK = {"": 0, "r": 1, "c": 2, "W": 3}
+BETA_RE = re.compile(rf"^[vV]?{BASE_PATTERN}-beta\.([1-9]\d{{0,8}})(?:\+\S+)?$")
+CHANNEL_RANK = {"beta": -1, "": 0, "r": 1, "c": 2, "W": 3}
 CHANNEL_LABEL = {"": "", "r": "r", "c": "c", "W": "W"}
 KIND_RANK = {"T": 1, "F": 2, "P": 3, "H": 4, "S": 5}
 KIND_LABEL = {
@@ -105,12 +106,14 @@ class ReleaseTag:
 
     @property
     def legacy(self) -> bool:
-        return not (self.kind and self.area)
+        return self.channel != "beta" and not (self.kind and self.area)
 
     @property
     def label(self) -> str:
         if self.kind and self.area:
             return f"{self.base}-{self.kind}{self.area}{self.number}"
+        if self.channel == "beta":
+            return f"{self.base}-beta.{self.number}"
         if self.channel:
             return f"{self.base}-{self.channel}{self.number}"
         return self.base
@@ -121,6 +124,8 @@ class ReleaseTag:
 
     @property
     def rank(self) -> int:
+        if self.channel == "beta":
+            return CHANNEL_RANK[self.channel]
         return KIND_RANK.get(self.kind, CHANNEL_RANK.get(self.channel, 0))
 
     def key(self) -> tuple[int, int, int, int, int, int, int]:
@@ -158,10 +163,14 @@ class ReleaseTag:
 
 
 def parse_tag(value: str) -> ReleaseTag:
+    beta = BETA_RE.fullmatch(value.strip())
+    if beta:
+        major, minor, patch, number = map(int, beta.groups())
+        return ReleaseTag(major, minor, patch, channel="beta", kind="P", number=number)
     match = TAG_RE.match(value.strip())
     if not match:
         raise VersionError(
-            f"invalid tag {value!r}; expected vX.Y.Z-TC1 or legacy vX.Y.Z-rN"
+            f"invalid tag {value!r}; expected vX.Y.Z-TC1, vX.Y.Z-beta.N or legacy vX.Y.Z-rN"
         )
     major, minor, patch = (int(match.group(i)) for i in range(1, 4))
     if match.group(4):

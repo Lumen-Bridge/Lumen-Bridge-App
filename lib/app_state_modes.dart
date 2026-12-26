@@ -194,10 +194,34 @@ extension AppStateModes on AppState {
   }
 
   bool canRegenerateEdit(ChatSession chat, ChatMessage message, String text) {
-    if (chat.mode == null) return true;
     if (modeBusy(chat) || rejectUnavailableGeneration(chat)) return false;
     final index = chat.messages.indexOf(message);
-    if (index < 0) return false;
+    if (index < 0 || !message.isUser || text.trim().isEmpty) return false;
+    // Editing with regeneration truncates subsequent turns. Reject known
+    // invalid destinations before committing this destructive edit.
+    final server = remoteForChat(chat);
+    final capabilities = capabilitiesFor(chat);
+    final error = (!chat.isLiteRt && (isDisconnected || server == null))
+        ? L10n.t('Сначала добавьте сервер в настройках')
+        : chat.model.isEmpty
+        ? L10n.t('Выберите модель')
+        : server?.generationSecurityError ??
+              chat.responseFormat.validationError ??
+              server?.responseFormatError(chat.responseFormat) ??
+              ((!capabilities.structuredOutput &&
+                          !chat.responseFormat.isText) ||
+                      (!capabilities.images &&
+                          chat.messages
+                              .take(index + 1)
+                              .any((m) => m.attachments.isNotEmpty))
+                  ? L10n.t('Источник не поддерживает формат чата')
+                  : null);
+    if (error != null) {
+      statusMessage = L10n.t(error);
+      notifyListeners();
+      return false;
+    }
+    if (chat.mode == null) return true;
     final preview = ChatSession.fromJson(chat.toJson());
     preview.messages.length = index + 1;
     preview.messages.last.content = text.trim();

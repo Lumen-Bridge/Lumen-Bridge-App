@@ -755,8 +755,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       if (local != null &&
-          (local.mode != null) !=
-              sync.store.modeTombstones.contains(entry.key)) {
+          (local.isLiteRt != sync.store.localTombstones.contains(entry.key) ||
+              (local.mode != null) !=
+                  sync.store.modeTombstones.contains(entry.key))) {
         continue;
       }
       if (local != null &&
@@ -778,12 +779,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<SyncMergeResult> _applySyncBundle(SyncBundle bundle) async {
     if (bundle.deviceId == sync.deviceId) return const SyncMergeResult();
-    final modes = {for (final c in data.chats) c.id: c.mode != null};
+    final localChats = {for (final c in data.chats) c.id: c};
     await sync.rememberTombstones(
       bundle.tombstones.where(
         (t) =>
             (!t.mode || bundle.supportsModes) &&
-            (modes[t.chatId] ?? t.mode) == t.mode &&
+            (!t.local || bundle.supportsSources) &&
+            (localChats[t.chatId]?.syncEnabled ?? true) &&
+            (localChats[t.chatId]?.isLiteRt ?? t.local) == t.local &&
+            (!sync.store.localTombstones.contains(t.chatId) || t.local) &&
+            (!localChats.containsKey(t.chatId) ||
+                (localChats[t.chatId]!.mode != null) == t.mode) &&
             (!sync.store.modeTombstones.contains(t.chatId) || t.mode),
       ),
     );

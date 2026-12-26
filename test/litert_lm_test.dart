@@ -214,6 +214,10 @@ void main() {
         AppData.fromJson(state.data.toJson()).liteRtMode,
         LiteRtMode.disabled,
       );
+      expect(
+        state.canRegenerateEdit(chat, chat.messages.first, 'edited'),
+        isFalse,
+      );
       await state.send('new');
       await state.regenerate();
       await state.continueGeneration();

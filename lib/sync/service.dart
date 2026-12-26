@@ -182,6 +182,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
     Iterable<String> chatIds, {
     DateTime? at,
     Set<String> modeIds = const {},
+    Set<String> localIds = const {},
   }) async {
     if (!_initialized) return;
     final time = at ?? DateTime.now();
@@ -196,6 +197,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
             chatId: id,
             deletedAt: time,
             mode: modeIds.contains(id),
+            local: localIds.contains(id),
           ),
         );
         changed = true;

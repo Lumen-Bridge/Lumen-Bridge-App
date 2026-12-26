@@ -31,6 +31,7 @@ class HistoryStore {
   bool _warnedNoKeystore = false;
   bool _warnedFallbackStore = false;
   bool _readOnly = false;
+  bool _recoveredBackup = false;
   Map<String, dynamic>? _beforeSources;
 
   Timer? _saveTimer;
@@ -41,17 +42,15 @@ class HistoryStore {
     var hadPlaintextSecrets = false;
     try {
       dataFile = await _dataFile();
-      final decoded = await _readDataFile(dataFile);
-      hadPlaintextSecrets = _containsSecrets(decoded);
-      if (decoded != null) {
-        data = AppData.fromJson(decoded);
-        final chats = decoded['chats'];
-        if (chats is List &&
-            chats.whereType<Map>().any((c) => !c.containsKey('source'))) {
-          // Retain the original chat maps, including drafts and attachments.
-          // Never copy legacy plaintext credentials into the archive.
+      final loaded = await _readDataFile(dataFile);
+      if (loaded != null) {
+        final decoded = loaded.raw;
+        data = loaded.data;
+        hadPlaintextSecrets = _containsSecrets(decoded);
+        if (decoded['schemaVersion'] != AppData.currentSchemaVersion) {
+          // Keep the original schema stamp so an older reader can restore it.
           _beforeSources = hadPlaintextSecrets
-              ? (data.toJson(includeSecrets: false)..['chats'] = chats)
+              ? _withoutSecrets(decoded) as Map<String, dynamic>
               : decoded;
         }
       }
@@ -67,6 +66,8 @@ class HistoryStore {
         ),
       );
     } catch (error) {
+      // Neither file was usable. Do not autosave empty state over the originals.
+      _readOnly = true;
       onStatus?.call(
         L10n.tf('Не удалось загрузить историю: {error}', {'error': error}),
       );
@@ -329,37 +330,60 @@ class HistoryStore {
     return false;
   }
 
-  /// Reads the history, falling back to `.bak` when the main file is damaged.
-  Future<Map<String, dynamic>?> _readDataFile(File file) async {
-    Future<Map<String, dynamic>?> parse(File source) async {
-      if (!await source.exists()) return null;
-      final decoded = jsonDecode(await source.readAsString());
-      if (decoded is Map<String, dynamic>) return AppData.migrate(decoded);
-      throw const FormatException('Корень файла истории — не объект');
+  Object? _withoutSecrets(Object? value) {
+    if (value is List) return value.map(_withoutSecrets).toList();
+    if (value is Map<String, dynamic>) {
+      return <String, dynamic>{
+        for (final entry in value.entries)
+          if (!const {
+            'apiKey',
+            'bridgeToken',
+            'pluginToken',
+            'relayToken',
+          }.contains(entry.key))
+            entry.key: _withoutSecrets(entry.value),
+      };
     }
+    return value;
+  }
 
-    try {
-      final decoded = await parse(file);
-      if (decoded != null) return decoded;
-    } on SchemaTooNewException {
-      // The main file comes from a newer build. Do not fall back to a backup:
-      // the next save would overwrite the newer file.
-      rethrow;
-    } catch (_) {
-      final restored = await parse(File('${file.path}.bak'));
-      if (restored != null) {
-        onStatus?.call(L10n.t('История восстановлена из резервной копии'));
-        return restored;
+  /// Validate the complete model before choosing between the primary and backup.
+  Future<({Map<String, dynamic> raw, AppData data})?> _readDataFile(
+    File file,
+  ) async {
+    Future<({Map<String, dynamic> raw, AppData data})> parse(
+      File source,
+    ) async {
+      final raw = jsonDecode(await source.readAsString());
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Корень файла истории — не объект');
       }
-      rethrow;
+      final migrated = AppData.migrate(raw);
+      for (final key in ['chats', 'servers']) {
+        final items = raw[key];
+        if (items != null &&
+            (items is! List || items.any((v) => v is! Map<String, dynamic>))) {
+          throw const FormatException('Invalid history collection');
+        }
+      }
+      return (raw: raw, data: AppData.fromJson(migrated));
     }
 
-    // The main file is missing: a backup may still be usable after a crash
-    // between the temporary write and rename.
-    final restored = await parse(File('${file.path}.bak'));
-    if (restored != null) {
-      onStatus?.call(L10n.t('История восстановлена из резервной копии'));
+    final backup = File('${file.path}.bak');
+    if (await file.exists()) {
+      try {
+        return await parse(file);
+      } on SchemaTooNewException {
+        rethrow;
+      } catch (_) {
+        if (!await backup.exists()) rethrow;
+      }
+    } else if (!await backup.exists()) {
+      return null;
     }
+    final restored = await parse(backup);
+    _recoveredBackup = true;
+    onStatus?.call(L10n.t('История восстановлена из резервной копии'));
     return restored;
   }
 
@@ -390,7 +414,7 @@ class HistoryStore {
     // streaming save would be wasteful, so refresh it at most once per 5 min.
     // When scrubbing legacy credentials, never copy the old file: it may still
     // contain plaintext tokens.
-    if (!scrubBackup && await file.exists()) {
+    if (!_recoveredBackup && !scrubBackup && await file.exists()) {
       try {
         final backup = File('${file.path}.bak');
         var shouldCopy = true;
@@ -411,6 +435,7 @@ class HistoryStore {
       await file.writeAsString(json, flush: true);
     }
 
+    _recoveredBackup = false;
     if (scrubBackup) {
       // Replace a legacy backup that may contain plaintext credentials with
       // the clean payload. This keeps a usable backup without leaking secrets.

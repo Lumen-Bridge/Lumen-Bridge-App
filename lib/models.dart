@@ -2572,7 +2572,9 @@ class SchemaTooNewException implements Exception {
 
 class AppData {
   /// Increment when the on-disk shape changes in a way that needs migration.
-  static const int currentSchemaVersion = 19;
+  // v20 protects mode bindings, local sources and per-chat sync choices
+  // from older writers which silently discard unknown fields.
+  static const int currentSchemaVersion = 20;
 
   /// Validates the on-disk schema and stamps it with the current version.
   ///

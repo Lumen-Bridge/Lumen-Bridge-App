@@ -17,6 +17,13 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v3.0.0-beta.1
+
+- Redesigned chat, history and settings with live appearance previews.
+- Added Android LiteRT-LM inference, roleplay, six offline plugin packages and a custom mode editor.
+- Protected history upgrades with a schema 19 backup and isolated local chat deletions during LAN sync.
+- Added numeric beta ordering below the stable version of the same base.
+
 ## v2.5.0-SR2 — 2026-12-12
 
 ### Security
@@ -222,6 +229,13 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
   builds remain available through the manual script and workflow.
 
 ## Unreleased
+
+## v3.0.0-beta.1
+
+- Redesigned chat, history and settings with live appearance previews.
+- Added Android LiteRT-LM inference, roleplay, six offline plugin packages and a custom mode editor.
+- Protected history upgrades with a schema 19 backup and isolated local chat deletions during LAN sync.
+- Added numeric beta ordering below the stable version of the same base.
 
 ### Added
 

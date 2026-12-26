@@ -17,7 +17,7 @@ class ModeCatalog {
   ];
   static const _ref = String.fromEnvironment(
     'MODE_CATALOG_REF',
-    defaultValue: 'feature/chat-modes',
+    defaultValue: 'main',
   );
   static String _path(String name) => 'docs/modes/pack/$name.lumen-mode.json';
 

@@ -198,7 +198,7 @@ void main() {
       deviceId: 'peer',
       deviceName: 'peer',
       tombstones: [
-        SyncTombstone(chatId: 'scene', deletedAt: now, mode: true),
+        SyncTombstone(chatId: 'scene', deletedAt: now, mode: true, local: true),
         SyncTombstone(chatId: 'other', deletedAt: now),
       ],
     );
@@ -222,6 +222,10 @@ void main() {
     final data = AppData(chats: [special]);
     expect(merge(data, legacy).changed, isFalse);
     expect(data.chats.single.mode, isNotNull);
+    // A mode-aware remote deletion must not erase the local scene either.
+    final remoteOnly = mixed.toJson();
+    (remoteOnly['tombstones'] as List).first.remove('local');
+    expect(merge(data, SyncBundle.fromJson(remoteOnly)).chatsDeleted, 0);
     expect(merge(data, SyncBundle.decode(mixed.encode())).chatsDeleted, 1);
   });
   test(

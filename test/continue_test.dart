@@ -80,5 +80,13 @@ void main() {
     final messages = (received!['messages'] as List).cast<Map>();
     expect(messages.last['role'], 'assistant');
     expect(messages.last['content'], 'ответ');
+
+    answer.versions.add(ChatMessageVersion(id: 'older', content: 'вариант'));
+    answer.selectVersion(1);
+    await state.continueGeneration();
+    expect((received!['messages'] as List).last['content'], 'вариант');
+    expect(answer.content, 'вариант ещё');
+    expect(answer.versions.last.content, 'ответ ещё');
+    state.cancelPendingSaveForTest();
   });
 }

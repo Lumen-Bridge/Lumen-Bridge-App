@@ -31,7 +31,7 @@ class SyncBundle {
       chats.any((c) => c.containsKey('mode')) || tombstones.any((t) => t.mode);
   final bool supportsSources;
 
-  bool get includesLocal => chats.any(_local);
+  bool get includesLocal => chats.any(_local) || tombstones.any((t) => t.local);
   static bool _local(Map<String, dynamic> chat) =>
       ChatSession.readServerId(chat).startsWith(ChatSession.localPrefix);
 
@@ -52,7 +52,10 @@ class SyncBundle {
       supportsSources: supportsSources,
       supportsModes: supportsModes,
       tombstones: tombstones
-          .where((item) => acceptsModes || !item.mode)
+          .where(
+            (item) =>
+                (acceptsModes || !item.mode) && (acceptsSources || !item.local),
+          )
           .toList(),
       chats: chats
           .where(

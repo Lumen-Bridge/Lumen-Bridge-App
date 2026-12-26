@@ -306,6 +306,7 @@ extension AppStateChats on AppState {
         sync.recordDeletedChats(
           [chat.id],
           modeIds: {if (chat.mode != null) chat.id},
+          localIds: {if (chat.isLiteRt) chat.id},
         ),
       );
     }
@@ -341,6 +342,10 @@ extension AppStateChats on AppState {
       unawaited(
         sync.recordDeletedChats(
           removedIds,
+          localIds: {
+            for (final id in removedIds)
+              if (existing[id]!.isLiteRt) id,
+          },
           modeIds: {
             for (final id in removedIds)
               if (existing[id]?.mode != null) id,

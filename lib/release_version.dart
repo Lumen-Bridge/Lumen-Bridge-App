@@ -3,6 +3,7 @@ import 'package:pub_semver/pub_semver.dart';
 /// Legacy release channels kept so older tags (`v0.1.1-r3`, `-c2`, `-W1`)
 /// still parse and compare. New releases use [UpdateKind] and [UpdateArea].
 enum ReleaseChannel {
+  beta(-1, 'beta.'),
   base(0, ''),
   fix(1, 'r'),
   colibri(2, 'c'),
@@ -98,11 +99,26 @@ class ReleaseTag implements Comparable<ReleaseTag> {
   final UpdateArea? area;
   final int number;
 
+  static final _beta = RegExp(
+    r'^[vV]?(\d+\.\d+\.\d+)-beta\.([1-9]\d{0,8})(?:\+\S+)?$',
+  );
+
   static final RegExp _pattern = RegExp(
     r'^[vV]?(\d+\.\d+\.\d+)(?:-([TSHPFtshpf])([CRLBcrlb])(\d+)|-([rcWw])(\d+))?(?:\+\S+)?$',
   );
 
   static ReleaseTag? tryParse(String raw) {
+    final beta = _beta.firstMatch(raw.trim());
+    if (beta != null) {
+      final base = _tryVersion(beta.group(1)!);
+      if (base == null) return null;
+      return ReleaseTag._(
+        base,
+        channel: ReleaseChannel.beta,
+        kind: UpdateKind.prerelease,
+        number: int.parse(beta.group(2)!),
+      );
+    }
     final match = _pattern.firstMatch(raw.trim());
     if (match == null) return null;
     final base = _tryVersion(match.group(1)!);

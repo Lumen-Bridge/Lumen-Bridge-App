@@ -21,6 +21,13 @@ extension AppStateGeneration on AppState {
   }
 
   bool rejectUnavailableGeneration(ChatSession chat) {
+    // Transport discovery can suspend generation before the controller starts.
+    if (chat.messages.any((m) => m.streaming)) return true;
+    if (chat.isLiteRt && !LocalModel.validKey.hasMatch(chat.source.id)) {
+      statusMessage = L10n.t('Импортируйте модель на это устройство');
+      notifyListeners();
+      return true;
+    }
     if (chat.mode != null && !modeApproved(chat)) {
       statusMessage = L10n.t(
         'Режим недоступен. Чат можно читать и экспортировать.',
@@ -314,7 +321,7 @@ extension AppStateGeneration on AppState {
     }
     final prepared = _prepareMode(chat, message, continuation: true);
     if (chat.mode != null && prepared == null) return;
-    if (prepared != null && !message.viewingLatest) {
+    if (!message.viewingLatest) {
       final selected = message.displayContent;
       message.archiveCurrent(model: message.model);
       message.content = selected;

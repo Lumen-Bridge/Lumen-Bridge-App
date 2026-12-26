@@ -6,8 +6,10 @@ class SyncTombstone {
     required this.chatId,
     required this.deletedAt,
     this.mode = false,
+    this.local = false,
   });
   final bool mode;
+  final bool local;
 
   final String chatId;
   final DateTime deletedAt;
@@ -15,11 +17,13 @@ class SyncTombstone {
   Map<String, dynamic> toJson() => {
     'chatId': chatId,
     if (mode) 'mode': true,
+    if (local) 'local': true,
     'deletedAt': deletedAt.toIso8601String(),
   };
 
   factory SyncTombstone.fromJson(Map<String, dynamic> json) => SyncTombstone(
     mode: json['mode'] == true,
+    local: json['local'] == true,
     chatId: json['chatId']?.toString().trim() ?? '',
     deletedAt:
         DateTime.tryParse(json['deletedAt']?.toString() ?? '') ??

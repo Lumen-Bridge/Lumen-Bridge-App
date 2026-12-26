@@ -63,7 +63,7 @@ jobs:
       - name: Build Linux and check the first frame
         run: |
           flutter pub get
-          flutter build linux --release --no-pub
+          flutter build linux --release --no-pub --dart-define=MODE_CATALOG_REF=${{ github.ref == 'refs/heads/feature/chat-modes' && 'feature/chat-modes' || 'main' }}
           xvfb-run -a dbus-run-session -- bash tools/smoke_linux.sh
 
       - name: Preserve Linux executable permissions
@@ -97,7 +97,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows release
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=MODE_CATALOG_REF=${{ github.ref == 'refs/heads/feature/chat-modes' && 'feature/chat-modes' || 'main' }}
 
       - name: Upload Windows x64 portable
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/chat-modes'
@@ -125,7 +125,7 @@ jobs:
       - name: Build optimized Android test APKs without release credentials
         env:
           LMCHAT_ALLOW_DEBUG_SIGNING: "1"
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --no-pub
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --no-pub --dart-define=MODE_CATALOG_REF=${{ github.ref == 'refs/heads/feature/chat-modes' && 'feature/chat-modes' || 'main' }}
       - name: Verify the native libraries for both architectures
         run: |
           for abi in arm64-v8a x86_64; do

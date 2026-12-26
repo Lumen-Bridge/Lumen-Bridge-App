@@ -107,9 +107,13 @@ SyncMergeResult mergeSyncBundle({
   final localChats = {for (final chat in data.chats) chat.id: chat};
   for (final raw in remote.chats) {
     final remoteChat = ChatSession.fromJson(raw);
-    if (remoteChat.id.trim().isEmpty) continue;
+    if (remoteChat.id.trim().isEmpty || !remoteChat.syncEnabled) continue;
     if (remoteChat.mode != null && !remote.supportsModes) continue;
 
+    final localChat = localChats[remoteChat.id];
+    if (localChat != null && localChat.isLiteRt != remoteChat.isLiteRt) {
+      continue;
+    }
     final mappedServer = serverMap[remoteChat.serverId];
     if (!remoteChat.isLiteRt && mappedServer != null) {
       if (mappedServer != remoteChat.serverId) {
@@ -120,13 +124,14 @@ SyncMergeResult mergeSyncBundle({
         !remoteChat.isLiteRt &&
         (remoteChat.serverId.isEmpty ||
             !data.servers.any((server) => server.id == remoteChat.serverId))) {
+      // An old peer may omit the server profile. Keep the existing route.
       final fallback =
+          localChat?.serverId ??
           data.activeServerId ??
           (data.servers.isNotEmpty ? data.servers.first.id : '');
       if (fallback.isNotEmpty) remoteChat.serverId = fallback;
     }
 
-    final localChat = localChats[remoteChat.id];
     if (localChat == null) {
       // Empty drafts are local UI state. Older peers may still send them, but
       // they must not turn into phantom chats on this device.
@@ -139,7 +144,7 @@ SyncMergeResult mergeSyncBundle({
 
     if ((localChat.mode == null) != (remoteChat.mode == null)) continue;
     // Never combine private history with a remote chat sharing its ID.
-    if (!localChat.syncEnabled || localChat.isLiteRt != remoteChat.isLiteRt) {
+    if (!localChat.syncEnabled) {
       continue;
     }
     if (localChat.source != remoteChat.source && raw.containsKey('source')) {
@@ -203,7 +208,9 @@ SyncMergeResult mergeSyncBundle({
   for (final tombstone in remote.tombstones) {
     final localChat = localChats[tombstone.chatId];
     if (localChat == null || !localChat.syncEnabled) continue;
-    if ((localChat.mode != null) != tombstone.mode ||
+    if (localChat.isLiteRt != tombstone.local ||
+        (tombstone.local && !remote.supportsSources) ||
+        (localChat.mode != null) != tombstone.mode ||
         (tombstone.mode && !remote.supportsModes)) {
       continue;
     }
