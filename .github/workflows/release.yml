@@ -191,6 +191,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           flutter build apk --release
+          bash tools/check_litert_apk.sh build/app/outputs/flutter-apk/app-release.apk
           version="${{ needs.validate.outputs.version }}"
           cp build/app/outputs/flutter-apk/app-release.apk \
             "dist/lumen-bridge-${version}.apk"

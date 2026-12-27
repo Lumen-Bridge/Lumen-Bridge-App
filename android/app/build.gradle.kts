@@ -56,6 +56,7 @@ android {
 
     buildTypes {
         release {
+            proguardFiles("proguard-rules.pro")
             // Published builds require android/key.properties. An unsigned
             // config would silently produce a debug-signed APK, so the release
             // tasks below also fail unless the key or the local opt-in exists.

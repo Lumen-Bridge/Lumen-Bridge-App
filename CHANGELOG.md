@@ -17,6 +17,10 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v3.0.0-HB1
+
+- Fixed an Android crash when LiteRT-LM created a conversation in optimized builds.
+
 ## v3.0.0
 
 - Released the redesigned chat, history, settings and appearance controls for Android, Windows and Linux.

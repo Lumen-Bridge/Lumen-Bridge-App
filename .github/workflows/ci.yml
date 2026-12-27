@@ -130,6 +130,7 @@ jobs:
         run: |
           for abi in arm64-v8a x86_64; do
             apk="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            bash tools/check_litert_apk.sh "$apk"
             for lib in libflutter.so libapp.so liblitertlm_jni.so libLiteRtClGlAccelerator.so; do
               unzip -tq "$apk" "lib/$abi/$lib"
             done
