@@ -48,9 +48,8 @@ and an HTTPS `github.com` URL, caps the download at 400 MB, applies an overall
 deadline, verifies the SHA-256 digest from the GitHub API, and deletes a
 partial file on failure.
 
-Android releases contain the signed `lumen-bridge-*.apk` and the official
-unmodified `lm-chat-universal.apk` from `creator-mine/lm-chat`; only the signed
-fork APK is offered as an update. The Windows installer is verified with
+Android releases contain the signed universal `lumen-bridge-*.apk`; only that
+signed APK is offered as an update. The Windows installer is verified with
 Authenticode before it runs; an unsigned installer is rejected for automatic
 updates and can only be installed manually.
 

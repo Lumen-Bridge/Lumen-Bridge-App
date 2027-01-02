@@ -111,29 +111,6 @@ jobs:
       - name: Test
         run: flutter test
 
-  official-apk:
-    name: Official Android APK
-    needs: validate
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download the upstream APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          release="$(curl -fsSL https://api.github.com/repos/creator-mine/lm-chat/releases/latest)"
-          url="$(printf '%s' "$release" \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"] == "lm-chat-universal.apk"))')"
-          curl -fsSL "$url" -o dist/lm-chat-universal.apk
-          test -s dist/lm-chat-universal.apk
-          sha256sum dist/lm-chat-universal.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: official-apk
-          path: dist/lm-chat-universal.apk
-          if-no-files-found: error
-
   android:
     name: Android APK
     needs: [validate, test]
@@ -311,7 +288,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [validate, official-apk, android, linux, windows]
+    needs: [validate, android, linux, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

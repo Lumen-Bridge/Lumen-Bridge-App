@@ -7,19 +7,20 @@ import 'roleplay.dart';
 /// Owned by the mode sheet so scrolling a field out of view never loses edits.
 class RpDraft {
   RpDraft(RpScene? initial)
-    : card = initial?.card,
-      role = TextEditingController(text: initial?.role),
+    : roleCard = initial?.roleCard,
+      personaCard = initial?.personaCard,
       scene = TextEditingController(text: initial?.scene),
       facts = TextEditingController(text: initial?.facts.join('\n'));
 
-  RpCard? card;
-  final TextEditingController role, scene, facts;
+  RpCard? roleCard;
+  RpCard? personaCard;
+  final TextEditingController scene, facts;
 
-  RpScene? get value => card == null
+  RpScene? get value => roleCard == null
       ? null
       : RpScene(
-          card: card!,
-          role: role.text.trim(),
+          roleCard: roleCard!,
+          personaCard: personaCard,
           scene: scene.text.trim(),
           facts: facts.text
               .split('\n')
@@ -27,8 +28,8 @@ class RpDraft {
               .where((s) => s.isNotEmpty)
               .toList(),
         );
+
   void dispose() {
-    role.dispose();
     scene.dispose();
     facts.dispose();
   }
@@ -39,15 +40,44 @@ class RpPanel extends StatelessWidget {
     super.key,
     required this.draft,
     required this.enabled,
-    required this.pick,
+    required this.pickRole,
+    required this.pickPersona,
+    required this.clearPersona,
     required this.changed,
   });
   final RpDraft draft;
   final bool enabled;
-  final VoidCallback pick, changed;
+  final VoidCallback pickRole, pickPersona, clearPersona, changed;
+
+  Widget _preview(
+    BuildContext context,
+    RpCard card, {
+    Key? key,
+    Widget? trailing,
+  }) {
+    return Card(
+      key: key,
+      margin: const EdgeInsets.only(top: 10),
+      child: ListTile(
+        leading: const Icon(Icons.theater_comedy_outlined),
+        title: Text(card.name),
+        subtitle: card.description.isEmpty
+            ? null
+            : Text(
+                card.description,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+        trailing: trailing,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final card = draft.card;
+    final theme = Theme.of(context);
+    final role = draft.roleCard;
+    final persona = draft.personaCard;
     Widget field(
       String key,
       String label,
@@ -76,28 +106,49 @@ class RpPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 8),
+        Text('Роль', style: theme.textTheme.titleSmall),
+        Text(
+          'Персонаж, за которого играет ИИ',
+          style: theme.textTheme.bodySmall,
+        ),
         OutlinedButton.icon(
           key: const ValueKey('rp-library'),
-          onPressed: enabled ? pick : null,
-          icon: const Icon(Icons.people_outline),
-          label: Text(card == null ? 'Выбрать персонажа' : 'Сменить персонажа'),
+          onPressed: enabled ? pickRole : null,
+          icon: const Icon(Icons.theater_comedy_outlined),
+          label: Text(role == null ? 'Выбрать роль' : 'Сменить роль'),
         ),
-        if (card != null) ...[
-          Card(
-            margin: const EdgeInsets.only(top: 10),
-            child: ListTile(
-              leading: const Icon(Icons.theater_comedy_outlined),
-              title: Text(card.name),
-              subtitle: card.description.isEmpty
-                  ? null
-                  : Text(
-                      card.description,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+        if (role != null)
+          _preview(context, role, key: const ValueKey('rp-role-preview')),
+        const SizedBox(height: 16),
+        Text('Персона', style: theme.textTheme.titleSmall),
+        Text(
+          'Персонаж, за которого играете вы',
+          style: theme.textTheme.bodySmall,
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('rp-persona-pick'),
+          onPressed: enabled ? pickPersona : null,
+          icon: const Icon(Icons.person_outline),
+          label: Text(persona == null ? 'Выбрать персону' : 'Сменить персону'),
+        ),
+        if (persona != null)
+          _preview(
+            context,
+            persona,
+            key: const ValueKey('rp-persona-preview'),
+            trailing: IconButton(
+              key: const ValueKey('rp-persona-clear'),
+              onPressed: enabled ? clearPersona : null,
+              tooltip: L10n.t('Убрать персону'),
+              icon: const Icon(Icons.close_rounded),
             ),
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Не выбрана — ИИ не будет знать о вашем персонаже.'),
           ),
-          field('role', 'Ваша роль', draft.role, RpScene.roleLimit),
+        if (role != null) ...[
           field('scene', 'Текущая сцена', draft.scene, RpScene.sceneLimit),
           field(
             'facts',
@@ -113,12 +164,14 @@ class RpPanel extends StatelessWidget {
 }
 
 class RpOpening extends StatelessWidget {
-  const RpOpening({super.key, required this.card, required this.edit});
-  final RpCard card;
+  const RpOpening({super.key, required this.scene, required this.edit});
+  final RpScene scene;
   final VoidCallback edit;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final card = scene.roleCard;
+    final persona = scene.personaCard;
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       color: theme.colorScheme.surfaceContainerLow,
@@ -135,7 +188,17 @@ class RpOpening extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(card.name, style: theme.textTheme.titleMedium),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(card.name, style: theme.textTheme.titleMedium),
+                      if (persona != null)
+                        Text(
+                          L10n.tf('Персона: {name}', {'name': persona.name}),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
                 ),
                 IconButton(
                   onPressed: edit,

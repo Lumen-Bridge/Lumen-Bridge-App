@@ -150,11 +150,9 @@ relay и собственный экран обновлений.
 
 ### Android
 
-- `lm-chat-universal.apk` — для любого устройства.
-- `lm-chat-arm64-v8a.apk`, `lm-chat-armeabi-v7a.apk`, `lm-chat-x86_64.apk` —
-  компактные сборки под конкретную архитектуру.
-- Universal и split APK подписаны одним ключом и имеют одинаковый
-  `versionCode`, поэтому ставятся поверх предыдущих версий.
+- `lumen-bridge-<версия>.apk` — единый universal APK для любого устройства
+  (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
+- APK подписан ключом форка и ставится поверх предыдущих версий Lumen Bridge.
 - Переход со старого идентификатора приложения и перенос данных описаны в
   [Installation](wiki/Installation.md).
 
@@ -271,7 +269,7 @@ tools/release.sh v2.5.0-FB6
 Release workflow проверяет автора тега: если коммит подписан `Meis100n`, а
 релиз запущен другим аккаунтом, публикация отклоняется.
 
-CI собирает подписанный APK, официальный `lm-chat-universal.apk`, Windows
+CI собирает подписанный universal APK `lumen-bridge-<версия>.apk`, Windows
 `setup.exe` и portable zip, Linux-архив, `SHA256SUMS` и `update.json`.
 Relay-бинарники публикуются отдельно в
 [Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Relay/releases).
@@ -296,7 +294,6 @@ flutter test
 
 ```bash
 flutter build apk --release
-flutter build apk --release --split-per-abi
 ```
 
 Готовые файлы: `build/app/outputs/flutter-apk/`. Для публикации нужен
@@ -336,7 +333,7 @@ Authenticode; в CI Windows-сборка публикуется без подп�
    совпадают;
 2. запускает форматирование, `flutter analyze`, Flutter-тесты и self-tests
    мостика;
-3. собирает подписанный APK и официальный universal APK;
+3. собирает подписанный universal APK;
 4. собирает Windows `setup.exe` и portable zip;
 5. собирает Linux-архив;
 6. считает `SHA256SUMS`, `SHA256SUMS-fork` и `update.json`, создаёт GitHub

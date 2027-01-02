@@ -1283,7 +1283,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   padding: const EdgeInsets.all(14),
                                   children: [
                                     RpOpening(
-                                      card: game.card,
+                                      scene: game,
                                       edit: () => showModePanel(context, chat),
                                     ),
                                   ],
@@ -1351,7 +1351,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         itemBuilder: (context, row) {
                                           if (game != null && row == 0) {
                                             return RpOpening(
-                                              card: game.card,
+                                              scene: game,
                                               edit: () =>
                                                   showModePanel(context, chat),
                                             );
@@ -1390,7 +1390,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                   !chat.mode!.id.startsWith(
                                                     'builtin.',
                                                   ),
-                                              character: game?.card.name,
+                                              character: game?.roleCard.name,
                                               message: message,
                                               selectionMode: _selectionMode,
                                               selected: _selectedMessageIds

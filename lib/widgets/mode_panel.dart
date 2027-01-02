@@ -53,15 +53,28 @@ class _ModePanel extends StatefulWidget {
 
 class _ModePanelState extends State<_ModePanel> {
   late final initial = widget.chat.mode;
+  late final migration = initial == null
+      ? null
+      : widget.state.modes.migrate(initial!);
+  bool get migratingRoleplay =>
+      initial != null &&
+      initial!.id == Roleplay.key &&
+      widget.state.modes.resolve(initial) == null &&
+      migration != null;
   late final selectedIds = {for (final m in widget.chat.messages) m.id};
   late ChatMode selected = widget.state.modeEnabled(initial?.id ?? '')
-      ? widget.state.modes.resolve(initial) ?? ModeRegistry.plain
+      ? widget.state.modes.resolve(initial) ??
+            (migratingRoleplay
+                ? widget.state.modes.resolve(migration) ?? ModeRegistry.plain
+                : ModeRegistry.plain)
       : ModeRegistry.plain;
   late final field = TextEditingController(
     text: initial?.settings[selected.fieldKey]?.toString() ?? '',
   );
-  late final game = RpDraft(Roleplay.read(initial));
-  Future<void> pickCharacter() async {
+  late final game = RpDraft(
+    Roleplay.read(migratingRoleplay ? migration : initial),
+  );
+  Future<void> pickRole() async {
     final state = widget.state;
     final card = await showRpLibrary(
       context,
@@ -69,8 +82,23 @@ class _ModePanelState extends State<_ModePanel> {
       save: state.saveRpCard,
       delete: state.deleteRpCard,
       pick: true,
+      heading: 'Выберите роль',
     );
-    if (mounted && card != null) setState(() => game.card = card);
+    if (mounted && card != null) setState(() => game.roleCard = card);
+  }
+
+  Future<void> pickPersona() async {
+    final state = widget.state;
+    final card = await showRpLibrary(
+      context,
+      cards: state.data.rpCards,
+      save: state.saveRpCard,
+      delete: state.deleteRpCard,
+      pick: true,
+      persona: true,
+      heading: 'Выберите персону',
+    );
+    if (mounted && card != null) setState(() => game.personaCard = card);
   }
 
   final drafts = <JsonMode, Map<String, String>>{};
@@ -176,10 +204,11 @@ class _ModePanelState extends State<_ModePanel> {
     final colors = theme.colorScheme;
     final server = state.remoteForChat(chat);
     final busy = state.modeBusy(chat);
+    final migrating = migratingRoleplay && selected is Roleplay;
     final unavailable =
         initial != null &&
         (!state.modeEnabled(initial!.id) ||
-            state.modes.resolve(initial) == null);
+            (state.modes.resolve(initial) == null && !migrating));
     final stale = chat.mode != initial || state.activeChat != chat;
     final original = state.modes.resolve(initial);
     final package = selected is JsonMode ? selected as JsonMode : null;
@@ -220,7 +249,9 @@ class _ModePanelState extends State<_ModePanel> {
       }
     }
     final copy =
-        (plain || candidate != null) && state.requiresModeCopy(chat, candidate);
+        !migrating &&
+        (plain || candidate != null) &&
+        state.requiresModeCopy(chat, candidate);
     final reviewOnly =
         busy &&
         initial != null &&
@@ -235,6 +266,8 @@ class _ModePanelState extends State<_ModePanel> {
       } else if (plain && initial == null) {
         Navigator.pop(context);
         return;
+      } else if (migrating) {
+        if (state.migrateMode(chat, candidate!) == null) return;
       } else if (state.applyMode(
             chat,
             candidate,
@@ -272,6 +305,12 @@ class _ModePanelState extends State<_ModePanel> {
                   const Text(
                     'Режим недоступен. Чат можно читать и экспортировать.',
                   ),
+                if (migrating) ...[
+                  const Text(
+                    'Режим обновлён до новой версии: проверьте роль, персону и сцену, затем нажмите «Применить».',
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (busy && !reviewOnly)
                   const Text('Дождитесь завершения ответа'),
                 if (stale)
@@ -345,7 +384,9 @@ class _ModePanelState extends State<_ModePanel> {
                   RpPanel(
                     draft: game,
                     enabled: !busy,
-                    pick: pickCharacter,
+                    pickRole: pickRole,
+                    pickPersona: pickPersona,
+                    clearPersona: () => setState(() => game.personaCard = null),
                     changed: () => setState(() {}),
                   ),
                 if (!plain && selected.fieldLabel != null) ...[

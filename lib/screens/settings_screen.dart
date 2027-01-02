@@ -448,7 +448,7 @@ class _SettingsBody extends StatelessWidget {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.theater_comedy_outlined),
-                  title: const Text('Персонажи'),
+                  title: const Text('Карточки персонажей'),
                   subtitle: const Text('Карточки для ролевых игр'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => showRpLibrary(

@@ -17,6 +17,12 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
 ## Unreleased
 
+## v3.1.0-FC1
+
+- Added two roleplay cards: the role played by the AI and an optional persona played by the user, with shared library and explicit migration of old scenes.
+- Added an AI assistant to the card editor that creates and edits cards from a description using the active chat/server model, with validation and preview before saving.
+- Removed the stale upstream `lm-chat-universal.apk` from releases; the single signed universal `lumen-bridge-*.apk` is now the only Android asset.
+
 ## v3.0.0-HB1
 
 - Fixed an Android crash when LiteRT-LM created a conversation in optimized builds.

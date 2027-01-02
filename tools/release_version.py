@@ -72,7 +72,6 @@ AREA_LABEL = {
     "B": "Bridge",
 }
 ASSET_NAMES = {
-    "android": re.compile(r"^lm-chat-universal\.apk$"),
     "fork": re.compile(
         r"^(?:lumen-bridge-\d+\.\d+\.\d+[0-9A-Za-z._-]*|lm-chat-fork-.*)\.apk$"
     ),

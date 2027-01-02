@@ -31,6 +31,7 @@ import 'modes/interviewer.dart';
 import 'modes/json_mode.dart';
 import 'modes/mode_composer.dart';
 import 'modes/mode_registry.dart';
+import 'modes/rp/card_assistant.dart';
 import 'modes/rp/roleplay.dart';
 import 'plugin_client.dart';
 import 'profile.dart';
@@ -52,6 +53,7 @@ part 'app_state_generation.dart';
 part 'app_state_models.dart';
 part 'app_state_modes.dart';
 part 'app_state_relay.dart';
+part 'app_state_rp_assistant.dart';
 part 'app_state_settings.dart';
 part 'app_state_transfer.dart';
 
@@ -313,6 +315,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool checkingConnection = false;
   String? statusMessage;
   String? _lastModel;
+  String? _rpAssistantChatId;
   bool _disposed = false;
 
   /// Monotonic counter for widgets that need to repaint while the active chat

@@ -58,7 +58,12 @@ extension AppStateModes on AppState {
 
   String modeTitle(ChatSession chat) {
     final game = Roleplay.read(chat.mode);
-    if (game != null) return 'RP · ${game.card.name}';
+    if (game != null) {
+      final persona = game.personaCard?.name.trim() ?? '';
+      return persona.isEmpty
+          ? 'RP · ${game.roleCard.name}'
+          : 'RP · ${game.roleCard.name} / $persona';
+    }
     return chat.mode == null
         ? L10n.t('Обычный чат')
         : L10n.t(modes.resolve(chat.mode)?.title ?? 'Неизвестный режим');
@@ -88,14 +93,27 @@ extension AppStateModes on AppState {
     notifyListeners();
   }
 
-  bool requiresModeCopy(ChatSession chat, ModeBinding? next) =>
-      (chat.mode?.id != next?.id ||
-          chat.mode?.settings['package'] != next?.settings['package'] ||
-          (next?.id == Roleplay.key &&
-              chat.mode?.id == Roleplay.key &&
-              jsonEncode(chat.mode?.settings['card']) !=
-                  jsonEncode(next?.settings['card']))) &&
-      (chat.messages.isNotEmpty || chat.mode != null);
+  bool requiresModeCopy(ChatSession chat, ModeBinding? next) {
+    bool sameRpCards() {
+      if (chat.mode?.id != Roleplay.key || next?.id != Roleplay.key) {
+        return false;
+      }
+      final previous = Roleplay.read(chat.mode);
+      final candidate = Roleplay.read(next);
+      if (previous == null || candidate == null) return false;
+      return jsonEncode(previous.roleCard.toJson()) ==
+              jsonEncode(candidate.roleCard.toJson()) &&
+          jsonEncode(previous.personaCard?.toJson()) ==
+              jsonEncode(candidate.personaCard?.toJson());
+    }
+
+    return (chat.mode?.id != next?.id ||
+            chat.mode?.settings['package'] != next?.settings['package'] ||
+            (next?.id == Roleplay.key &&
+                chat.mode?.id == Roleplay.key &&
+                !sameRpCards())) &&
+        (chat.messages.isNotEmpty || chat.mode != null);
+  }
 
   /// Passing a selection (including an empty selection) confirms a copy.
   ChatSession? applyMode(
@@ -148,6 +166,30 @@ extension AppStateModes on AppState {
     _scheduleSave();
     notifyListeners();
     return target;
+  }
+
+  /// Commits an explicit mode schema migration in place, without creating a
+  /// copy. The old snapshot is kept in [ChatSession.modeAncestors] and the
+  /// migrated settings get the usual per-device approval.
+  ChatSession? migrateMode(ChatSession source, ModeBinding next) {
+    if (!data.chats.contains(source) ||
+        source != activeChat ||
+        modeBusy(source)) {
+      return null;
+    }
+    final implementation = modes.resolve(next);
+    if (implementation == null || !modeEnabled(next.id)) return null;
+    try {
+      implementation.instructions(next.settings);
+    } catch (_) {
+      return null;
+    }
+    source.updateMode(next);
+    _approvedModes[source.id] = _approvalKey(source);
+    source.updatedAt = DateTime.now();
+    _scheduleSave();
+    notifyListeners();
+    return source;
   }
 
   bool modeEnabled(String id) =>

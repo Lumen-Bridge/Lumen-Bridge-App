@@ -13,7 +13,7 @@ import 'package:lm_chat/sync/bundle.dart';
 import 'package:lm_chat/sync/models.dart';
 
 const scene = RpScene(
-  card: RpCard(name: 'Navigator'),
+  roleCard: RpCard(name: 'Navigator'),
   scene: 'Harbour',
   facts: ['private clue'],
 );

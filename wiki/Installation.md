@@ -6,9 +6,8 @@
 
 1. Откройте [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases)
    на телефоне.
-2. Скачайте `lumen-bridge-<версия>.apk` — это подписанная сборка Lumen Bridge.
-   Официальный `lm-chat-universal.apk` приложен отдельно для пользователей
-   upstream: он не обновляет форк и не сохраняет его настройки.
+2. Скачайте `lumen-bridge-<версия>.apk` — это подписанная universal-сборка
+   Lumen Bridge для любого устройства.
 3. Откройте файл и разрешите установку из этого источника, если система
    спросит.
 

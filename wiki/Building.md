@@ -62,8 +62,8 @@ git push origin main --tags
 
 Тег и команда `tools/release.sh <тег>` запускают workflow **Release** в том же
 репозитории [Lumen-Bridge-App](https://github.com/Lumen-Bridge/Lumen-Bridge-App).
-Он собирает APK, Windows-установщик, portable zip и Linux-архив, скачивает
-официальный `lm-chat-universal.apk` из upstream, считает SHA-256 и публикует
+Он собирает подписанный universal APK `lumen-bridge-<версия>.apk`,
+Windows-установщик, portable zip и Linux-архив, считает SHA-256 и публикует
 GitHub Release. Исходники и версия остаются в App-репозитории.
 
 Relay-бинарники собираются и публикуются отдельно в
@@ -73,16 +73,14 @@ Relay-бинарники собираются и публикуются отде
 
 | Файл | Источник |
 |---|---|
-| `lumen-bridge-<версия>.apk` | сборка Lumen Bridge, подпись форка |
-| `lm-chat-universal.apk` | официальный APK upstream, без изменений |
+| `lumen-bridge-<версия>.apk` | universal APK Lumen Bridge (все ABI), подпись форка |
 | `lumen-bridge-setup-<версия>.exe` | Windows-установщик Inno Setup |
 | `lumen-bridge-windows-x64.zip` | Windows portable |
 | `lumen-bridge-<версия>-linux-x64.tar.gz` | Linux-архив |
 | `SHA256SUMS`, `SHA256SUMS-fork`, `update.json` | контрольные суммы и манифест |
 
-Android-updater форка выбирает только `lumen-bridge-*.apk`. Официальный
-`lm-chat-universal.apk` прикладывается для пользователей upstream и не
-предлагается как обновление форка.
+Android-updater выбирает `lumen-bridge-*.apk` — единственный APK релиза; он
+содержит все ABI и подходит для любого устройства.
 
 ## Секреты
 
@@ -109,16 +107,10 @@ base64 -w0 android/app/release.jks
 
 ```bash
 flutter build apk --release
-flutter build apk --release --split-per-abi
 ```
 
-Готовые файлы: `build/app/outputs/flutter-apk/`. Для публикации нужны
-`android/key.properties` и постоянный keystore.
-
-В `android/gradle.properties` включено
-`force-version-code-ignoring-abi=true`: universal и split APK получают один
-`versionCode`. Без этого split-сборки используют `1000 × ABI + build`, и
-universal-APK воспринимается как понижение версии.
+Готовый файл: `build/app/outputs/flutter-apk/app-release.apk`. Для публикации
+нужны `android/key.properties` и постоянный keystore.
 
 ## Windows (вручную)
 

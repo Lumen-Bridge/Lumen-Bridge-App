@@ -370,6 +370,7 @@ extension AppStateGeneration on AppState {
     bool continuationInstruction = false,
     bool allowTransportRetry = true,
     bool allowAuthRetry = true,
+    bool manageApprovals = true,
   }) async {
     final formatError =
         chat.responseFormat.validationError ??
@@ -465,7 +466,7 @@ extension AppStateGeneration on AppState {
       onJobChanged: _scheduleSave,
       onRetryChanged: (retrying) => _reportBridgeRetry(placeholder, retrying),
     );
-    if (server != null) _startApprovals(server);
+    if (server != null && manageApprovals) _startApprovals(server);
 
     final keepAlive = data.backgroundGeneration;
     if (keepAlive) await BackgroundKeepAlive.start('Готовится ответ…');
@@ -663,7 +664,7 @@ extension AppStateGeneration on AppState {
       }
       chat.updatedAt = DateTime.now();
       _scheduleSave();
-      if (server != null) _stopApprovals(server.id);
+      if (server != null && manageApprovals) _stopApprovals(server.id);
       _generation.finish(chat.id);
       AppLog.instance.info(
         aborted ? 'Генерация остановлена' : 'Генерация завершена',

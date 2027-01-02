@@ -53,8 +53,8 @@ void main() {
         final binding = state.modes.bind(
           Roleplay.key,
           settings: RpScene(
-            card: card,
-            role: 'pilot',
+            roleCard: card,
+            personaCard: const RpCard(name: 'Pilot', description: 'pilot'),
             scene: 'moon',
             facts: [fact],
           ).toJson(),
